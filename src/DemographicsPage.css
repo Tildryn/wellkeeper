@@ -11,6 +11,26 @@
   --demo-excluded: #3a3c47;
   --demo-characters: #3987e5;
   --demo-accounts: #199e70;
+  /* Active Players' day, 7-day, and 30-day lines: the first two categorical
+     hues and orange, checked as a set against the card surface (worst pair,
+     orange and green, 8.3 under protanopia); the 30-day line is dashed too. */
+  --demo-day: #3987e5;
+  --demo-week: #199e70;
+  --demo-month: #e8702a;
+}
+
+/* A section heading with controls of its own beside it. */
+.demo-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 12px;
+}
+
+.economy__section .demo-section-head h3 {
+  margin: 0;
 }
 
 /* On a phone the Refresh button sits over the toolbar's top right corner
@@ -144,6 +164,9 @@
 .demo-key--excluded   { background: var(--demo-excluded); }
 .demo-key--characters { background: var(--demo-characters); }
 .demo-key--accounts   { background: var(--demo-accounts); }
+.demo-key--day        { background: var(--demo-day); }
+.demo-key--week       { background: var(--demo-week); }
+.demo-key--month      { background: var(--demo-month); }
 
 /* Archetypes: one small panel per class */
 
@@ -188,3 +211,28 @@
 .demo-dot { stroke: var(--code-bg); stroke-width: 2; }
 .demo-dot--characters { fill: var(--demo-characters); }
 .demo-dot--accounts { fill: var(--demo-accounts); }
+.demo-line--day { stroke: var(--demo-day); }
+.demo-line--week { stroke: var(--demo-week); }
+.demo-line--month { stroke: var(--demo-month); stroke-dasharray: 6 3; }
+.demo-dot--day { fill: var(--demo-day); }
+.demo-dot--week { fill: var(--demo-week); }
+.demo-dot--month { fill: var(--demo-month); }
+
+/* The hours of the week. An hour not yet seen in the range is left as an
+   outline, apart from an hour seen empty. */
+.demo-heat--none { fill: none; stroke: var(--border); }
+
+.demo-heat-legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.demo-heat-legend i {
+  display: block;
+  width: 140px;
+  height: 10px;
+  border-radius: 3px;
+}

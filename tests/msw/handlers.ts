@@ -97,6 +97,12 @@ export const handlers = [
     HttpResponse.json([])
   ),
 
+  // A server from before play sessions were recorded, which hides the
+  // Demographics page's Active Players section.
+  http.get(`${API}/demographics/activity`, () =>
+    new HttpResponse(null, { status: 404 })
+  ),
+
   http.post(`${API}/otp`, () =>
     HttpResponse.json({ otp: '123456' })
   ),

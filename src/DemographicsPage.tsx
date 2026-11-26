@@ -11,6 +11,9 @@ import "./DemographicsPage.css";
 // races, skills, and archetypes arrive as 2da rows, named by the response's
 // labels.
 //
+// The Active Players section at the top is apart from all that: it comes from
+// the logins wkserver records, not from a snapshot (see ActivitySection).
+//
 // A snapshot also carries the same summary for V2 characters alone (those with
 // a VERSION player var), which the version switch picks between. Snapshots
 // from before 2026-09-29 have no V2 half and no races; for those the switch
@@ -397,6 +400,478 @@ function SkillsCard({ bucket, labels }: { bucket: Bucket; labels: Labels }) {
   );
 }
 
+// ── Active Players ──────────────────────────────────────────────────────────
+//
+// Who has been playing, from wkserver's /demographics/activity: a stay per
+// login, which wkserver reads off the game every minute. It is not a snapshot
+// of the servervault, so the level and version switches do not reach it, and
+// it has a range of its own. Days and the hours of the week are the viewer's,
+// as their time zone goes with the request. A 404 is a wkserver or database
+// from before it, and hides the section.
+
+type ActivityWindow = { accounts: number; characters: number; hours: number; logins: number; peak: number; complete: boolean };
+type ActivityDay = {
+  date: string; accounts: number; characters: number; accounts7: number | null; accounts30: number | null;
+  hours: number; average: number; peak: number; logins: number; partial: boolean;
+};
+type Activity = {
+  now: number;
+  tz: string;
+  since: number | null;
+  online: { characters: number; accounts: number };
+  windows: { day: ActivityWindow; week: ActivityWindow; month: ActivityWindow };
+  days: ActivityDay[];
+  week: (number | null)[][];
+  recent: { start: number; step: number; peak: (number | null)[] };
+  stays: { count: number; median: number | null; mean: number | null };
+};
+
+const ACTIVITY_RANGES: [number, string][] = [[30, "30 Days"], [90, "90 Days"], [365, "1 Year"], [0, "All"]];
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];   // Monday first
+const viewerZone = () => {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch { return "UTC"; }
+};
+const clock = (t: number) => new Date(t * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+const hourLabel = (h: number) => `${String(h).padStart(2, "0")}:00`;
+const fmtHours = (h: number) => (h >= 10 ? fmt(h) : h.toFixed(1));
+const fmtAverage = (n: number) => (n >= 10 || n === 0 ? fmt(n) : n.toFixed(1));
+const duration = (minutes: number) =>
+  minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ""}`;
+// Gridlines for an axis from 0 to vMax (a niceMax), at whole numbers where
+// quarters would fall between them.
+const axisTicks = (vMax: number) => {
+  const parts = [4, 3, 5, 2].find((n) => Number.isInteger(vMax / n)) ?? 4;
+  return Array.from({ length: parts + 1 }, (_, i) => (i * vMax) / parts);
+};
+const sinceLabel = (t: number) => {
+  const d = new Date(t * 1000);
+  return `${MON[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+};
+
+// The day chart's measures, each a set of lines over the days.
+type DailySeries = { label: string; cls: string; value: (d: ActivityDay) => number | null; format: (n: number) => string };
+const DAILY_MEASURES: Record<string, { label: string; note: string; series: DailySeries[] }> = {
+  accounts: {
+    label: "Accounts",
+    note: "Accounts that played on the day, and in the 7 and 30 days to it. The longer counts start once tracking covers them.",
+    series: [
+      { label: "That day", cls: "day", value: (d) => d.accounts, format: fmt },
+      { label: "7 days", cls: "week", value: (d) => d.accounts7, format: fmt },
+      { label: "30 days", cls: "month", value: (d) => d.accounts30, format: fmt },
+    ],
+  },
+  hours: {
+    label: "Hours Played",
+    note: "Hours played on the day, every character's added together.",
+    series: [{ label: "Hours played", cls: "day", value: (d) => d.hours, format: fmtHours }],
+  },
+  online: {
+    label: "Online at Once",
+    note: "The most characters on at once in the day, and how many were on, on average, through it.",
+    series: [
+      { label: "Most", cls: "day", value: (d) => d.peak, format: fmt },
+      { label: "Average", cls: "week", value: (d) => d.average, format: fmtAverage },
+    ],
+  },
+};
+
+function DailyChart({ days, series }: { days: ActivityDay[]; series: DailySeries[] }) {
+  const [box, W] = useWidth<HTMLDivElement>();
+  const [hover, setHover] = useState<number | null>(null);
+  if (days.length < 2) {
+    return <p className="economy__empty">This fills in as the days go by.</p>;
+  }
+
+  const H = 240;
+  const m = { l: 56, r: 16, t: 16, b: 28 };
+  const vMax = niceMax(Math.max(1, ...days.flatMap((d) => series.map((s) => s.value(d) ?? 0))) * 1.05);
+  const x = (i: number) => m.l + (i / (days.length - 1)) * (W - m.l - m.r);
+  const y = (v: number) => m.t + (1 - v / vMax) * (H - m.t - m.b);
+  // A line breaks where its value is missing.
+  const line = (s: DailySeries) => {
+    let path = "", pen = false;
+    days.forEach((d, i) => {
+      const v = s.value(d);
+      if (v === null) { pen = false; return; }
+      path += `${pen ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
+      pen = true;
+    });
+    return path;
+  };
+  const labelEvery = Math.ceil(days.length / Math.max(2, Math.floor((W - m.l - m.r) / 64)));
+  const hd = hover === null ? null : days[hover];
+  const last = days.length - 1;
+
+  return (
+    <div className="economy__chart" ref={box}>
+      <svg viewBox={`0 0 ${W} ${H}`} height={H} role="img"
+        aria-label={`${series.map((s) => s.label).join(", ")} per day, ${dateLabel(days[0].date)} to ${dateLabel(days[last].date)}. The figures are in the table below.`}
+        onPointerMove={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          const px = ((e.clientX - r.left) * W) / r.width;
+          setHover(Math.max(0, Math.min(last, Math.round(((px - m.l) / (W - m.l - m.r)) * last))));
+        }}
+        onPointerLeave={() => setHover(null)}>
+        {axisTicks(vMax).map((v) => (
+          <g key={v}>
+            <line x1={m.l} x2={W - m.r} y1={y(v)} y2={y(v)} className={v === 0 ? "economy__axis" : "economy__grid"} />
+            <text x={m.l - 8} y={y(v) + 4} textAnchor="end" className="economy__tick">{fmt(v)}</text>
+          </g>
+        ))}
+        {days.map((d, i) => i % labelEvery === 0 && (
+          <text key={d.date} x={x(i)} y={H - 8} textAnchor="middle" className="economy__tick">{shortDate(d.date)}</text>
+        ))}
+        {[...series].reverse().map((s) => <path key={s.cls} d={line(s)} className={`demo-line demo-line--${s.cls}`} />)}
+        {hd && (
+          <>
+            <line x1={x(hover!)} x2={x(hover!)} y1={m.t} y2={y(0)} className="economy__hair" />
+            {series.map((s) => {
+              const v = s.value(hd);
+              return v === null ? null : <circle key={s.cls} cx={x(hover!)} cy={y(v)} r={4.5} className={`demo-dot demo-dot--${s.cls}`} />;
+            })}
+          </>
+        )}
+      </svg>
+      {hd && (
+        <div className="economy__tip" style={{ left: Math.min((x(hover!) / W) * 100, 66) + "%", top: 8 }}>
+          <strong>{dateLabel(hd.date)}</strong>
+          {hd.partial && <span>Tracking began part way through it</span>}
+          {series.map((s) => {
+            const v = s.value(hd);
+            return (
+              <span key={s.cls} className="economy__tip-row">
+                {series.length > 1 && <i className={`demo-key--${s.cls}`} />}{s.label}<b>{v === null ? "–" : s.format(v)}</b>
+              </span>
+            );
+          })}
+          <span className="economy__tip-row">Characters<b>{fmt(hd.characters)}</b></span>
+          <span className="economy__tip-row">Logins<b>{fmt(hd.logins)}</b></span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// The most characters on at once in each ten minutes of the last week.
+function RecentChart({ recent }: { recent: Activity["recent"] }) {
+  const [box, W] = useWidth<HTMLDivElement>();
+  const [hover, setHover] = useState<number | null>(null);
+  const n = recent.peak.length;
+  const H = 200;
+  const m = { l: 48, r: 12, t: 12, b: 26 };
+  const vMax = niceMax(Math.max(1, ...recent.peak.map((p) => p ?? 0)) * 1.05);
+  const x = (i: number) => m.l + (i / Math.max(1, n - 1)) * (W - m.l - m.r);
+  const y = (v: number) => m.t + (1 - v / vMax) * (H - m.t - m.b);
+  const at = (i: number) => recent.start + i * recent.step;
+
+  // The line and the area under it, each run of known values on its own.
+  let lineD = "", areaD = "";
+  let run: number[] = [];
+  const flush = () => {
+    if (!run.length) return;
+    lineD += run.map((i, k) => `${k ? "L" : "M"}${x(i).toFixed(1)},${y(recent.peak[i]!).toFixed(1)}`).join("");
+    areaD += `M${x(run[0]).toFixed(1)},${y(0)}` + run.map((i) => `L${x(i).toFixed(1)},${y(recent.peak[i]!).toFixed(1)}`).join("")
+      + `L${x(run[run.length - 1]).toFixed(1)},${y(0)}Z`;
+    run = [];
+  };
+  recent.peak.forEach((p, i) => { if (p === null) flush(); else run.push(i); });
+  flush();
+
+  // A tick at each local midnight.
+  const midnights: number[] = [];
+  for (let i = 1; i < n; i++) if (new Date(at(i) * 1000).getDate() !== new Date(at(i - 1) * 1000).getDate()) midnights.push(i);
+  const hp = hover === null ? null : recent.peak[hover];
+  // On a phone a day is too narrow for its date beside its name.
+  const dayLabel = (d: Date) => WEEKDAYS[d.getDay()].slice(0, 3) + ((W - m.l - m.r) / 7 < 56 ? "" : ` ${d.getDate()}`);
+
+  return (
+    <div className="economy__chart" ref={box}>
+      <svg viewBox={`0 0 ${W} ${H}`} height={H} role="img"
+        aria-label={`The most characters on at once in each ten minutes of the last seven days; the highest was ${fmt(Math.max(0, ...recent.peak.map((p) => p ?? 0)))}.`}
+        onPointerMove={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          const px = ((e.clientX - r.left) * W) / r.width;
+          setHover(Math.max(0, Math.min(n - 1, Math.round(((px - m.l) / (W - m.l - m.r)) * (n - 1)))));
+        }}
+        onPointerLeave={() => setHover(null)}>
+        {axisTicks(vMax).map((v) => (
+          <g key={v}>
+            <line x1={m.l} x2={W - m.r} y1={y(v)} y2={y(v)} className={v === 0 ? "economy__axis" : "economy__grid"} />
+            <text x={m.l - 8} y={y(v) + 4} textAnchor="end" className="economy__tick">{fmt(v)}</text>
+          </g>
+        ))}
+        {midnights.map((i) => {
+          const d = new Date(at(i) * 1000);
+          return (
+            <g key={i}>
+              <line x1={x(i)} x2={x(i)} y1={m.t} y2={y(0)} className="economy__grid" />
+              {x(i) < W - m.r - 30 && (
+                <text x={x(i) + 4} y={H - 8} className="economy__tick">{dayLabel(d)}</text>
+              )}
+            </g>
+          );
+        })}
+        <path d={areaD} className="economy__area" />
+        <path d={lineD} className="economy__line" />
+        {hover !== null && (
+          <>
+            <line x1={x(hover)} x2={x(hover)} y1={m.t} y2={y(0)} className="economy__hair" />
+            {hp !== null && <circle cx={x(hover)} cy={y(hp)} r={4.5} className="economy__dot" />}
+          </>
+        )}
+      </svg>
+      {hover !== null && (
+        <div className="economy__tip" style={{ left: Math.min((x(hover) / W) * 100, 70) + "%", top: 4 }}>
+          <strong>{hp === null ? "–" : fmt(hp)}</strong>
+          <span>{WEEKDAYS[new Date(at(hover) * 1000).getDay()]} {clock(at(hover))} to {clock(at(hover) + recent.step)}</span>
+          <span>{hp === null ? "Before tracking began" : "The most on at once"}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// One blue, from nearly the card's own colour for no one to pale for the
+// busiest hour.
+const HEAT = ["#1b2333", "#0e3d7e", "#1757ac", "#2370cd", "#338ced", "#6aabf1", "#9dc8f7", "#cce3fd"];
+function heat(t: number): string {
+  const f = Math.max(0, Math.min(1, t)) * (HEAT.length - 1);
+  const i = Math.min(HEAT.length - 2, Math.floor(f));
+  const [a, b] = [HEAT[i], HEAT[i + 1]].map((h) => [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16)));
+  return `rgb(${a.map((v, k) => Math.round(v + (b[k] - v) * (f - i))).join(",")})`;
+}
+
+// Characters on, on average, at each hour of the week.
+function WeekHeat({ week }: { week: Activity["week"] }) {
+  const [box, W] = useWidth<HTMLDivElement>();
+  const [hover, setHover] = useState<[number, number] | null>(null);
+  const max = Math.max(0, ...week.flat().map((v) => v ?? 0));
+  const m = { l: 40, r: 4, t: 18, b: 4 };
+  const cw = (W - m.l - m.r) / 24;
+  const ch = 24;
+  const H = m.t + ch * 7 + m.b;
+  const hv = hover ? week[hover[0]][hover[1]] : null;
+
+  return (
+    <div className="economy__chart" ref={box}>
+      <svg viewBox={`0 0 ${W} ${H}`} height={H} role="img" onPointerLeave={() => setHover(null)}
+        aria-label={`Characters on, on average, at each hour of the week. The busiest hour averages ${fmtAverage(max)}. The figures are in the table below.`}>
+        {Array.from({ length: 8 }, (_, k) => k * 3).map((h) => (
+          <text key={h} x={m.l + h * cw + 1} y={11} className="economy__tick">{hourLabel(h)}</text>
+        ))}
+        {WEEK_ORDER.map((dow, row) => (
+          <g key={dow}>
+            <text x={m.l - 8} y={m.t + row * ch + ch / 2 + 4} textAnchor="end" className="economy__tick">{WEEKDAYS[dow].slice(0, 3)}</text>
+            {week[dow].map((v, h) => (
+              <rect key={h} x={m.l + h * cw + 1} y={m.t + row * ch + 1} width={Math.max(1, cw - 2)} height={ch - 2} rx={3}
+                className={v === null ? "demo-heat--none" : undefined}
+                fill={v === null ? undefined : heat(max ? v / max : 0)}
+                style={hover && hover[0] === dow && hover[1] === h ? { stroke: "var(--text-h)" } : undefined}
+                onPointerEnter={() => setHover([dow, h])} />
+            ))}
+          </g>
+        ))}
+      </svg>
+      {hover && (
+        <div className="economy__tip" style={{
+          left: Math.min(((m.l + hover[1] * cw) / W) * 100, 68) + "%",
+          top: m.t + (WEEK_ORDER.indexOf(hover[0]) + 1) * ch + 4,
+        }}>
+          <strong>{hv === null ? "–" : fmtAverage(hv)}</strong>
+          <span>{WEEKDAYS[hover[0]]}s, {hourLabel(hover[1])} to {hourLabel((hover[1] + 1) % 24)}</span>
+          <span>{hv === null ? "Not yet seen in the range" : "Characters on, on average"}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ActivitySection({ authToken, reloads }: { authToken: string; reloads: number }) {
+  const [days, setDays] = useState(30);
+  const [measure, setMeasure] = useState("accounts");
+  const [data, setData] = useState<Activity | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [hidden, setHidden] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let current = true;
+    fetch(`${import.meta.env.VITE_API_URL}/demographics/activity?days=${days}&tz=${encodeURIComponent(viewerZone())}`, {
+      cache: "no-store",
+      headers: { Authorization: `Bearer ${authToken}` },
+    })
+      .then((res) => {
+        if (res.status === 404) return null;
+        if (!res.ok) throw new Error(`Server error (${res.status}).`);
+        return res.json() as Promise<Activity>;
+      })
+      .then((d) => {
+        if (!current) return;
+        setHidden(d === null);
+        setData(d);
+        setError(null);
+        setLoading(false);
+      })
+      .catch((err) => { if (current) { setError(err.message); setLoading(false); } });
+    return () => { current = false; };
+  }, [days, authToken, reloads]);
+
+  // Nothing shows until the first answer, so an older server's 404 does not
+  // flash the section up and take it away again.
+  if (hidden || (!data && !error)) return null;
+  const chosen = DAILY_MEASURES[measure];
+  const w = data?.windows;
+  const windowNote = (win: ActivityWindow, span: string) =>
+    win.complete || !data?.since ? `${fmt(win.characters)} characters in the last ${span}` : `Since tracking began, ${sinceLabel(data.since)}`;
+
+  return (
+    <section className="economy__section" aria-labelledby="demo-active">
+      <div className="demo-section-head">
+        <h3 id="demo-active">Active Players</h3>
+        <div className="bans-filter" role="group" aria-label="Active players range">
+          {ACTIVITY_RANGES.map(([d, label]) => (
+            <button key={d} aria-pressed={days === d}
+              className={`bans-filter__btn${days === d ? " bans-filter__btn--active" : ""}`}
+              onClick={() => { if (d !== days) { setLoading(true); setDays(d); } }}>{label}</button>
+          ))}
+        </div>
+      </div>
+      {loading && <p role="status">Loading...</p>}
+      {error && <p role="alert" style={{ color: "#c0323a" }}>Error: {error}</p>}
+      {data && w && (
+        <>
+          <p className="economy__sub">
+            Counted from logins{data.since ? `, recorded since ${sinceLabel(data.since)}` : ""}. An account is a CD key, so a
+            player with two keys counts twice. The level and version switches above do not apply here. Days and hours are
+            in your time zone, {data.tz}.
+          </p>
+          {!data.since ? (
+            <p className="economy__empty">No logins have been recorded yet. Wellkeeper notes who is online once a minute, so this fills in from the next one.</p>
+          ) : (
+            <>
+              <div className="economy__stats">
+                <div className="economy__stat">
+                  <span className="economy__stat-label">Online Now</span>
+                  <span className="economy__stat-value economy__stat-value--hero">{fmt(data.online.characters)}</span>
+                  <span className="economy__stat-note">Most in the last 24 hours: {fmt(w.day.peak)}</span>
+                </div>
+                <div className="economy__stat">
+                  <span className="economy__stat-label">Daily Active</span>
+                  <span className="economy__stat-value">{fmt(w.day.accounts)}</span>
+                  <span className="economy__stat-note">{windowNote(w.day, "24 hours")}</span>
+                </div>
+                <div className="economy__stat">
+                  <span className="economy__stat-label">Weekly Active</span>
+                  <span className="economy__stat-value">{fmt(w.week.accounts)}</span>
+                  <span className="economy__stat-note">{windowNote(w.week, "7 days")}</span>
+                </div>
+                <div className="economy__stat">
+                  <span className="economy__stat-label">Monthly Active</span>
+                  <span className="economy__stat-value">{fmt(w.month.accounts)}</span>
+                  <span className="economy__stat-note">{windowNote(w.month, "30 days")}</span>
+                </div>
+                <div className="economy__stat">
+                  <span className="economy__stat-label">Hours Played</span>
+                  <span className="economy__stat-value">{fmtHours(w.week.hours)}</span>
+                  <span className="economy__stat-note">
+                    In the last 7 days{w.week.accounts ? `, ${(w.week.hours / w.week.accounts).toFixed(1)} per account` : ""}
+                  </span>
+                </div>
+                <div className="economy__stat">
+                  <span className="economy__stat-label">Typical Stay</span>
+                  <span className="economy__stat-value">{data.stays.median === null ? "–" : duration(data.stays.median)}</span>
+                  <span className="economy__stat-note">
+                    {data.stays.mean === null ? "No finished logins in the range" : `Median of ${fmt(data.stays.count)}; average ${duration(data.stays.mean)}`}
+                  </span>
+                </div>
+              </div>
+
+              <div className="economy__card">
+                <div className="demo-card-head">
+                  <h4>Day by Day</h4>
+                  <div className="bans-filter" role="group" aria-label="Day by day measure">
+                    {Object.entries(DAILY_MEASURES).map(([k, mm]) => (
+                      <button key={k} aria-pressed={measure === k} onClick={() => setMeasure(k)}
+                        className={`bans-filter__btn${measure === k ? " bans-filter__btn--active" : ""}`}>{mm.label}</button>
+                    ))}
+                  </div>
+                </div>
+                <p className="demo-note">{chosen.note} Today is in the table, not the chart, until it is over.</p>
+                {chosen.series.length > 1 && (
+                  <div className="economy__legend" aria-hidden="true">
+                    {chosen.series.map((s) => <span key={s.cls}><i className={`demo-key--${s.cls}`} />{s.label}</span>)}
+                  </div>
+                )}
+                <DailyChart days={data.days.slice(0, -1)} series={chosen.series} />
+                <details className="economy__details">
+                  <summary>Show as a table</summary>
+                  <div className="economy__table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Day</th><th>Accounts</th><th>7 Days</th><th>30 Days</th><th>Characters</th>
+                          <th>Hours Played</th><th>Most Online</th><th>Average Online</th><th>Logins</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {[...data.days].reverse().map((d) => (
+                          <tr key={d.date}>
+                            <td>{dateLabel(d.date)}</td><td>{fmt(d.accounts)}</td>
+                            <td>{d.accounts7 === null ? "–" : fmt(d.accounts7)}</td>
+                            <td>{d.accounts30 === null ? "–" : fmt(d.accounts30)}</td>
+                            <td>{fmt(d.characters)}</td><td>{fmtHours(d.hours)}</td><td>{fmt(d.peak)}</td>
+                            <td>{fmtAverage(d.average)}</td><td>{fmt(d.logins)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </details>
+              </div>
+
+              <div className="economy__card">
+                <h4>The Last Seven Days</h4>
+                <p className="demo-note">The most characters on at once in each ten minutes.</p>
+                <RecentChart recent={data.recent} />
+              </div>
+
+              <div className="economy__card">
+                <h4>When They Play</h4>
+                <p className="demo-note">Characters on, on average, at each hour of the week over the range.</p>
+                <WeekHeat week={data.week} />
+                <div className="demo-heat-legend" aria-hidden="true">
+                  <span>None</span>
+                  <i style={{ background: `linear-gradient(to right, ${HEAT.join(", ")})` }} />
+                  <span>{fmtAverage(Math.max(0, ...data.week.flat().map((v) => v ?? 0)))} on average</span>
+                </div>
+                <details className="economy__details">
+                  <summary>Show as a table</summary>
+                  <div className="economy__table-wrap">
+                    <table>
+                      <thead>
+                        <tr><th>Hour</th>{WEEK_ORDER.map((dow) => <th key={dow}>{WEEKDAYS[dow].slice(0, 3)}</th>)}</tr>
+                      </thead>
+                      <tbody>
+                        {Array.from({ length: 24 }, (_, h) => (
+                          <tr key={h}>
+                            <td>{hourLabel(h)}</td>
+                            {WEEK_ORDER.map((dow) => <td key={dow}>{data.week[dow][h] === null ? "–" : fmtAverage(data.week[dow][h]!)}</td>)}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </details>
+              </div>
+            </>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 interface DemographicsPageProps {
   authToken: string;
 }
@@ -473,6 +948,8 @@ function DemographicsPage({ authToken }: DemographicsPageProps) {
           <IconRefresh /><span className="refresh-btn__label" aria-hidden="true"> Refresh</span>
         </button>
       </div>
+
+      <ActivitySection authToken={authToken} reloads={reloads} />
 
       {loading && <p role="status">Loading...</p>}
       {error && <p role="alert" style={{ color: "#c0323a" }}>Error: {error}</p>}
