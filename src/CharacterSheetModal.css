@@ -1,0 +1,392 @@
+/* The Character Sheet window. Built on the Description viewer's frame
+   (CharacterTextModal.css), wider, since it lays figures out side by side. */
+
+.char-text-modal.char-sheet {
+  max-width: 760px;
+  height: min(820px, calc(100vh - 48px));
+
+  @media (max-width: 600px) {
+    max-width: calc(100% - 24px);
+    height: calc(100vh - 24px);
+  }
+}
+
+.char-sheet .char-text-modal__body {
+  flex: 1;
+}
+
+.char-sheet__identity {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.char-sheet__badge--saved {
+  border-color: var(--border);
+  background: var(--code-bg);
+  color: var(--text);
+}
+
+/* ── Tabs ── */
+
+.char-sheet__tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+
+.char-sheet__tab {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+
+  &:hover {
+    color: var(--text-h);
+  }
+
+  &[aria-selected="true"] {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+  }
+
+  &:focus-visible {
+    outline: 1px solid var(--accent-border);
+    outline-offset: -1px;
+  }
+}
+
+.char-sheet__count {
+  font-size: 11px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+/* ── Shared ── */
+
+.char-sheet__note {
+  border: 1px solid var(--border);
+  background: var(--code-bg);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+
+  & p {
+    margin: 0;
+  }
+
+  & p + p {
+    margin-top: 6px;
+  }
+}
+
+.char-sheet__strong {
+  color: var(--text-h);
+  font-weight: 600;
+}
+
+.char-sheet__line {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text);
+}
+
+/* Raised above the character's own, or at a cap, as the in-game sheet shows
+   them green; and lowered, or past a cap, in the page's danger red. Scoped to
+   the window, to outrank the table cells' own colour. */
+.char-sheet .char-sheet__up {
+  color: #4ade80;
+}
+
+.char-sheet .char-sheet__down {
+  color: var(--danger);
+}
+
+/* ── Sheet page ── */
+
+.char-sheet__classes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  font-size: 15px;
+
+  & li {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+  }
+}
+
+.char-sheet__archetype {
+  font-size: 13px;
+  color: var(--accent);
+}
+
+.char-sheet__abilities {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+
+  @media (max-width: 600px) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.char-sheet__ability {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.char-sheet__ability-name {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--text);
+}
+
+.char-sheet__ability-score {
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--text-h);
+  line-height: 1.1;
+}
+
+.char-sheet__ability-mod {
+  font-size: 13px;
+  color: var(--text);
+}
+
+.char-sheet__ability-base {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* One figure to a row: its name, the figure, and the breakdown beside it. On
+   a phone the name goes above. */
+.char-sheet__figures {
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.char-sheet__figure {
+  display: grid;
+  grid-template-columns: 11em 1fr;
+  gap: 12px;
+  padding: 6px 12px;
+  align-items: baseline;
+
+  & + & {
+    border-top: 1px solid var(--border);
+  }
+
+  & dt {
+    font-size: 13px;
+    color: var(--text);
+  }
+
+  & dd {
+    margin: 0;
+    display: grid;
+    grid-template-columns: 5.5em 1fr;
+    gap: 12px;
+    align-items: baseline;
+    min-width: 0;
+  }
+
+  @media (max-width: 600px) {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}
+
+.char-sheet__figure-value {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.char-sheet__figure-parts {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.char-sheet__breakdown {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.char-sheet__source {
+  color: var(--text-muted);
+}
+
+.char-sheet__immunities {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  font-size: 13px;
+  color: var(--text-h);
+}
+
+/* ── Skills and Levels ── */
+
+/* Fixed layout, so the Skills page's two tables line their columns up. */
+.char-sheet__table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 14px;
+
+  & th:first-child {
+    width: 34%;
+    text-align: left;
+  }
+
+  & th,
+  & td {
+    padding: 5px 8px;
+    border-bottom: 1px solid var(--border);
+    text-align: center;
+    vertical-align: baseline;
+  }
+
+  & thead th {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+  }
+
+  & tbody th {
+    text-align: left;
+    font-weight: 400;
+    color: var(--text-h);
+  }
+
+  & td {
+    color: var(--text);
+    white-space: nowrap;
+  }
+
+  & tbody tr:last-child > * {
+    border-bottom: none;
+  }
+
+  @media (max-width: 600px) {
+    font-size: 13px;
+
+    & th,
+    & td {
+      padding: 4px 3px;
+    }
+
+    & td {
+      white-space: normal;
+    }
+  }
+}
+
+.char-sheet__levels {
+  & th:first-child {
+    width: 4.5em;
+    text-align: center;
+  }
+
+  & th:nth-child(2) {
+    width: 7em;
+  }
+
+  & thead th:last-child,
+  & td:last-child {
+    text-align: left;
+  }
+
+  & td {
+    white-space: normal;
+  }
+
+  & td:nth-child(2) {
+    color: var(--text-h);
+  }
+}
+
+.char-sheet__gain {
+  display: block;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.char-sheet__gain-kind {
+  color: var(--text-muted);
+}
+
+/* ── Feats ── */
+
+.char-sheet__feats {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+
+  & li + li {
+    border-top: 1px solid var(--border);
+  }
+
+  &:empty {
+    display: none;
+  }
+}
+
+.char-sheet__feat {
+  & summary {
+    padding: 7px 12px;
+    cursor: pointer;
+    font-size: 14px;
+    color: var(--text-h);
+  }
+
+  & summary:focus-visible {
+    outline: 1px solid var(--accent-border);
+    outline-offset: -1px;
+  }
+
+  &[open] summary {
+    color: var(--accent);
+  }
+}
+
+.char-sheet__feat-text {
+  padding: 0 12px 10px 28px;
+  font-size: 14px;
+}

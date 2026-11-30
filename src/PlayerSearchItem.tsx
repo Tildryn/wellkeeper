@@ -4,7 +4,7 @@ import "./PlayerListItem.css";
 import "./BannedPlayerItem.css";
 import CharacterButtons from "./CharacterButtons";
 import BannedPlayerItem from "./BannedPlayerItem";
-import type { Character, Ban, PlayerSession, BanEditFields, ExpandGen, CharacterView, NotesView } from "./types";
+import type { Character, Ban, PlayerSession, BanEditFields, ExpandGen, CharacterView, NotesView, SheetView } from "./types";
 
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -30,9 +30,10 @@ interface CharacterListProps {
   cdKey: string;
   onView: (view: CharacterView) => void;
   onNotes?: (view: NotesView) => void;
+  onSheet?: (view: SheetView) => void;
 }
 
-function CharacterList({ characters, cdKey, onView, onNotes }: CharacterListProps) {
+function CharacterList({ characters, cdKey, onView, onNotes, onSheet }: CharacterListProps) {
   if (!characters || characters.length === 0) return <span className="search-card__empty">—</span>;
   return (
     <div className="search-card__character-list">
@@ -46,6 +47,7 @@ function CharacterList({ characters, cdKey, onView, onNotes }: CharacterListProp
               name={character_name}
               innerWorld={inner_world}
               notes={notes}
+              onSheet={onSheet && (() => onSheet({ pcid, name: character_name }))}
               onDescription={() => onView({ kind: "description", pcid, name: character_name })}
               onInnerWorld={() => onView({ kind: "inner_world", pcid, name: character_name })}
               onNotes={onNotes && (() => onNotes({ pcid, name: character_name, cdKey }))}
@@ -100,10 +102,11 @@ interface PlayerSearchItemProps {
   onEditBanById: (banId: number, fields: BanEditFields) => Promise<void>;
   onView: (view: CharacterView) => void;
   onNotes?: (view: NotesView) => void;
+  onSheet?: (view: SheetView) => void;
   expandGen: ExpandGen | null;
 }
 
-function PlayerSearchItem({ public_cd_key, player_names, ip_addresses, characters, onBan, onUnban, isBanned, session, playerBans, onUnbanById, onExpungeById, onEditBanById, onView, onNotes, expandGen }: PlayerSearchItemProps) {
+function PlayerSearchItem({ public_cd_key, player_names, ip_addresses, characters, onBan, onUnban, isBanned, session, playerBans, onUnbanById, onExpungeById, onEditBanById, onView, onNotes, onSheet, expandGen }: PlayerSearchItemProps) {
   const [selectedBan, setSelectedBan] = useState<Ban | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [charsExpanded, setCharsExpanded] = useState(() => window.innerWidth > 600);
@@ -200,7 +203,7 @@ function PlayerSearchItem({ public_cd_key, player_names, ip_addresses, character
           <span className="search-card__collapsible-chevron" aria-hidden="true">{charsExpanded ? "▴" : "▾"}</span>
         </button>
         <div id={charsId}>
-          <CharacterList characters={characters} cdKey={public_cd_key} onView={onView} onNotes={onNotes} />
+          <CharacterList characters={characters} cdKey={public_cd_key} onView={onView} onNotes={onNotes} onSheet={onSheet} />
         </div>
       </div>
       <div className="search-card__row search-card__row--session">

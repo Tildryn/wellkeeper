@@ -1,47 +1,11 @@
-import { useState, useRef, useEffect, type ReactNode } from "react";
+import { useState, useRef, useEffect } from "react";
 import "./BanModal.css";
 import "./CharacterTextModal.css";
+import NwnText from "./NwnText";
+import { hasWords } from "./nwnColour";
 import type { CharacterView, CharacterDescription, InnerWorldPage, InnerWorldState } from "./types";
 
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-// ── NWN colour codes ───────────────────────────────────────────────────────
-
-// Text written in game can carry the engine's colour tokens: "<c" and three
-// bytes (red, green, blue) then ">", closed by "</c>". The API sends the text
-// as Unicode, so a byte from 0x80 to 0x9F arrives as its Windows-1252
-// character and has to be turned back into the byte.
-const CP1252_HIGH = "€\x81‚ƒ„…†‡ˆ‰Š‹Œ\x8DŽ\x8F\x90‘’“”•–—˜™š›œ\x9DžŸ";
-const byteOf = (c: string) => {
-  const i = CP1252_HIGH.indexOf(c);
-  return i >= 0 ? 0x80 + i : c.charCodeAt(0) & 0xff;
-};
-const COLOUR_TOKEN = /<c([\s\S]{3})>|<\/c>/g;
-
-// The text with each coloured run in its colour, the way the game draws it.
-// A new colour replaces the last rather than nesting, as in game.
-function NwnText({ text }: { text: string }) {
-  const parts: ReactNode[] = [];
-  let colour: string | null = null;
-  let last = 0;
-
-  const push = (end: number) => {
-    if (end <= last) return;
-    const run = text.slice(last, end);
-    parts.push(colour ? <span key={last} style={{ color: colour }}>{run}</span> : run);
-  };
-
-  for (const m of text.matchAll(COLOUR_TOKEN)) {
-    push(m.index);
-    colour = m[1] ? `rgb(${[...m[1]].map(byteOf).join(", ")})` : null;
-    last = m.index + m[0].length;
-  }
-  push(text.length);
-
-  return <>{parts}</>;
-}
-
-const hasWords = (text: string) => text.replace(COLOUR_TOKEN, "").trim() !== "";
 
 // ── The window ──────────────────────────────────────────────────────────────
 

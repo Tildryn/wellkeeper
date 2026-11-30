@@ -216,3 +216,115 @@ export interface LocationView {
   pcid: string;
   name: string;
 }
+
+// A character whose Character Sheet is open.
+export interface SheetView {
+  pcid: string;
+  name: string;
+}
+
+// ── The Character Sheet (GET /characters/:pcid/sheet) ──────────────────────
+
+// A number and how the in-game sheet's tooltip breaks it down, e.g.
+// "Base 10 + Armour 5 + DEX 2". Attack Bonus and the saves separate parts
+// with " | ".
+export interface SheetValue {
+  total: number;
+  breakdown: string;
+}
+
+export interface SheetClass {
+  id: number;
+  name: string;
+  level: number;
+  // "" until one is chosen.
+  archetype: string;
+}
+
+// `score` is the score now, gear and effects included, `base` the
+// character's own. The same on a saved sheet, which has only the second.
+export interface SheetAbility {
+  ability: string;
+  score: number;
+  base: number;
+  mod: number;
+}
+
+// The rest are live only. `over_cap` is how far the total would be past
+// `max` but for the clamp that holds it there.
+export interface SheetSkill {
+  id: number;
+  name: string;
+  ability: string;
+  ranks: number;
+  max: number;
+  ability_mod?: number;
+  misc?: number;
+  total?: number;
+  over_cap?: number;
+}
+
+export interface SheetFeat {
+  id: number;
+  name: string;
+  description: string;
+}
+
+// `shown` is false where the in-game sheet hides the cell.
+export interface DamageCell {
+  value: number;
+  note: string;
+  shown: boolean;
+}
+
+export interface SheetCombat {
+  hp: SheetValue & { current: number };
+  ac: SheetValue;
+  saves: (SheetValue & { name: string })[];
+  attack: { bonus: SheetValue; per_round: SheetValue; critical: string };
+  damage: {
+    weapon: string;
+    min: number;
+    max: number;
+    strength: DamageCell;
+    dexterity: DamageCell;
+    enhancement: DamageCell;
+    bonuses: { text: string; source: string; colour: [number, number, number] | null }[];
+  };
+  armour_check_penalty: number;
+  immunities: { name: string; percent: number }[];
+}
+
+export interface SheetLevel {
+  level: number;
+  class: string;
+  hit_die: number;
+  ability: string | null;
+  feats: { id: number; name: string }[];
+  skills: { name: string; ranks: number }[];
+}
+
+// Live from the game for a character who is online, or read from the
+// servervault for one who is not, which has no combat section and no skill
+// totals. `saved_at` is when that save was made (for a live sheet, the level
+// history's), and `game_error` why the game could not be asked, if it could
+// not.
+export interface CharacterSheet {
+  source: "live" | "saved";
+  saved_at: string | null;
+  game_error: string | null;
+  name: string;
+  race: string;
+  subrace: string;
+  gender: number;
+  deity: string;
+  level: number;
+  xp: number;
+  next_level_xp: number | null;
+  classes: SheetClass[];
+  abilities: SheetAbility[];
+  skills: SheetSkill[];
+  feats: SheetFeat[];
+  combat: SheetCombat | null;
+  levels: SheetLevel[] | null;
+}

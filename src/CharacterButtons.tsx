@@ -1,9 +1,11 @@
-import { IconScroll, IconGlobe, IconNotepad, IconMapPin } from "./Icons";
+import { IconSheet, IconScroll, IconGlobe, IconNotepad, IconMapPin } from "./Icons";
 import type { InnerWorldState, NoteCounts } from "./types";
 
-// The Description, Inner World, and Notes buttons, on the online list and on
-// each character in the player search. They behave as the in-game Player
-// List's do: Description always opens; Inner World is greyed when the
+// The Sheet, Description, Inner World, and Notes buttons, on the online list
+// and on each character in the player search. Sheet opens the character's
+// sheet, live for a character who is online and as last saved for one who is
+// not, and like Description always opens. The rest behave as the in-game
+// Player List's do: Description always opens; Inner World is greyed when the
 // character has written nothing there, and glows when there is something this
 // DM has not read -- a page they have never opened, or one changed since they
 // last did. The tooltips are the game's.
@@ -25,6 +27,7 @@ interface CharacterButtonsProps {
   // Labelled buttons where there is room, icon-only on the online list.
   withText?: boolean;
   // Absent when there is no character to show (the dummy data).
+  onSheet?: () => void;
   onDescription?: () => void;
   onInnerWorld?: () => void;
   onNotes?: () => void;
@@ -54,7 +57,7 @@ function notesTitle(name: string, notes: NoteCounts | undefined): string {
   return counts;
 }
 
-function CharacterButtons({ name, innerWorld, notes, withText = false, onDescription, onInnerWorld, onNotes, onLocation }: CharacterButtonsProps) {
+function CharacterButtons({ name, innerWorld, notes, withText = false, onSheet, onDescription, onInnerWorld, onNotes, onLocation }: CharacterButtonsProps) {
   const innerOff = !onInnerWorld || innerWorld === "empty";
   const innerNew = !innerOff && (innerWorld === "unread" || innerWorld === "changed");
   const notesNew = !!onNotes && (notes?.state === "unread" || notes?.state === "changed");
@@ -64,6 +67,15 @@ function CharacterButtons({ name, innerWorld, notes, withText = false, onDescrip
   // shows its tooltip saying why.
   return (
     <>
+      <button
+        className={btn}
+        aria-label={withText ? undefined : "Character Sheet"}
+        aria-disabled={!onSheet}
+        title="See this character's sheet: classes, abilities, skills, feats, and levels"
+        onClick={(e) => { e.preventDefault(); onSheet?.(); }}
+      >
+        <IconSheet />{withText && " Sheet"}
+      </button>
       <button
         className={btn}
         aria-label={withText ? undefined : "Description"}

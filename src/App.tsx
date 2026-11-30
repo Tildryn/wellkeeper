@@ -15,6 +15,7 @@ import BanModal from "./BanModal";
 import CharacterTextModal from "./CharacterTextModal";
 import NotesModal from "./NotesModal";
 import LocationModal from "./LocationModal";
+import CharacterSheetModal from "./CharacterSheetModal";
 import RegisterPage from "./RegisterPage";
 import PrivacyPage from "./PrivacyPage";
 import ForgotPasswordPage from "./ForgotPasswordPage";
@@ -26,7 +27,7 @@ import MetricsPage from "./MetricsPage";
 import RuneIndexPage from "./RuneIndexPage";
 import { IconRefresh } from "./Icons";
 import { PAGES, PAGE_TITLES, type Page } from "./pages";
-import type { OnlinePlayer, OnlineDM, Ban, BanBase, BanDetails, PlayerData, PlayerSession, CdKey, BanTarget, BanPayload, BanEditFields, ExpandGen, CharacterView, InnerWorldState, LocationView, NotesView, NoteCounts } from "./types";
+import type { OnlinePlayer, OnlineDM, Ban, BanBase, BanDetails, PlayerData, PlayerSession, CdKey, BanTarget, BanPayload, BanEditFields, ExpandGen, CharacterView, InnerWorldState, LocationView, NotesView, NoteCounts, SheetView } from "./types";
 import "./App.css";
 
 type AuthView = "login" | "register" | "reset_password" | "forgot_password" | "privacy";
@@ -77,6 +78,7 @@ function App() {
   const [banTarget, setBanTarget] = useState<BanTarget | null>(null);
   const [characterView, setCharacterView] = useState<CharacterView | null>(null);
   const [locationView, setLocationView] = useState<LocationView | null>(null);
+  const [sheetView, setSheetView] = useState<SheetView | null>(null);
   const [notesView, setNotesView] = useState<NotesView | null>(null);
   const [expandGen, setExpandGen] = useState<ExpandGen>({ v: 0, expanded: null });
   const [onlineExpandGen, setOnlineExpandGen] = useState<ExpandGen>({ v: 0, expanded: null });
@@ -595,6 +597,7 @@ function App() {
                     isBanned={bannedKeySet.has(player.public_cd_key)}
                     onBan={() => openBanModal([player.public_cd_key], player.online_player_name ? [player.online_player_name] : [], player.ip_address ? [player.ip_address] : [])}
                     onUnban={() => unbanPlayer(cdKeyToBanId[player.public_cd_key])}
+                    onSheet={player.pcid ? () => setSheetView({ pcid: player.pcid!, name: player.character_name }) : undefined}
                     onDescription={player.pcid ? () => setCharacterView({ kind: "description", pcid: player.pcid!, name: player.character_name }) : undefined}
                     onInnerWorld={player.pcid ? () => setCharacterView({ kind: "inner_world", pcid: player.pcid!, name: player.character_name }) : undefined}
                     onNotes={player.pcid ? () => setNotesView({ pcid: player.pcid!, name: player.character_name, cdKey: player.public_cd_key }) : undefined}
@@ -741,6 +744,7 @@ function App() {
                           onEditBanById={(banId, fields) => editBan(banId, fields)}
                           onView={setCharacterView}
                           onNotes={setNotesView}
+                          onSheet={setSheetView}
                           expandGen={expandGen}
                         />
                       ));
@@ -795,6 +799,13 @@ function App() {
           authToken={authToken}
           onClose={() => setNotesView(null)}
           onNotesState={setNotesState}
+        />
+      )}
+      {sheetView && (
+        <CharacterSheetModal
+          view={sheetView}
+          authToken={authToken}
+          onClose={() => setSheetView(null)}
         />
       )}
       {locationView && (
