@@ -8,6 +8,7 @@ export const PAGES = {
   DEMOGRAPHICS:   6,
   METRICS:        7,
   RUNES:          8,
+  PROJECTS:       9,
 } as const;
 
 export type Page = typeof PAGES[keyof typeof PAGES];
@@ -22,4 +23,5 @@ export const PAGE_TITLES: Record<Page, string> = {
   [PAGES.DEMOGRAPHICS]:   "Demographics",
   [PAGES.METRICS]:        "Metrics",
   [PAGES.RUNES]:          "Rune Index",
+  [PAGES.PROJECTS]:       "Projects",
 };
