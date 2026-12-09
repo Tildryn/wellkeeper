@@ -60,18 +60,22 @@ const INVADED = {
 // Five Intruders. One wiped a lone defender and was left on half health; one
 // was killed by a pair, having killed one of them twice; one fled a pair it
 // landed beside a second Intruder to fight; one outlasted a party of three
-// who left the Scar; and one never ended, more than two hours ago.
+// who left the Scar; and one never ended, more than two hours ago, from
+// before the game recorded which Intruder landed. The killed one was a
+// Brawl; the other three were Ambushes.
 const INVASIONS = {
   invasions: [
-    { ...INVADED, landed: NOW - 10000, ended: null, outcome: null, hp_left: null, defenders: 1, defender_levels: [7], scar: null, party_size: null },
+    { ...INVADED, landed: NOW - 10000, ended: null, outcome: null, hp_left: null, defenders: 1, defender_levels: [7], scar: null, party_size: null,
+      intruder: null },
     { ...INVADED, landed: NOW - 5000, ended: NOW - 4800, outcome: 'defeated', hp_left: 120, defenders: 1, defender_levels: [8],
-      downs: 1, defender_deaths: 1, defenders_killed: 1, killing_blows: 1, respawns: 1, dealt: 400, taken: 120, xp: 900, seeds: 2, seed_value: 3 },
+      downs: 1, defender_deaths: 1, defenders_killed: 1, killing_blows: 1, respawns: 1, dealt: 400, taken: 120, xp: 900, seeds: 2, seed_value: 3,
+      intruder: 'pw_cr_invader1' },
     { ...INVADED, landed: NOW - 4000, ended: NOW - 3700, outcome: 'killed', hp_left: 1, defenders: 2, defender_levels: [8, 9],
-      downs: 2, defender_deaths: 2, defenders_killed: 1, killing_blows: 2, dealt: 600, taken: 239, xp: 900 },
+      downs: 2, defender_deaths: 2, defenders_killed: 1, killing_blows: 2, dealt: 600, taken: 239, xp: 900, intruder: 'pw_cr_invader2' },
     { ...INVADED, scar: 'pw_ar_scardog', landed: NOW - 3000, ended: NOW - 2990, outcome: 'forfeited', hp_left: 200, defenders: 2,
-      defender_levels: [4, 4], intruders: 2 },
+      defender_levels: [4, 4], intruders: 2, intruder: 'pw_cr_invader1' },
     { ...INVADED, scar: null, party_size: null, landed: NOW - 2000, ended: NOW - 1400, outcome: 'abandoned', hp_left: 240, defenders: 3,
-      defender_levels: [5, 6, 7] },
+      defender_levels: [5, 6, 7], intruder: 'pw_cr_invader1' },
   ],
   scars: { pw_ar_scarforge: 'The Forge', pw_ar_scardog: 'Dog Scar' },
   runs: { total: 10, open: 6, invaded: 3 },
@@ -281,6 +285,56 @@ describe('MetricsPage', () => {
 
     await userEvent.click(region.getByRole('button', { name: 'Scar' }))
     expect(cardBars('Intruder Win Rate by Scar')).toEqual(['Unknown Scar 100%', 'The Forge 50%', 'Dog Scar 0%'])
+
+    // The one from before the type was recorded decided nothing either way.
+    await userEvent.click(region.getByRole('button', { name: 'Type' }))
+    expect(cardBars('Intruder Win Rate by Type')).toEqual(['Ambush 67%', 'Brawl 0%', 'Not recorded –'])
+  })
+
+  it('says how often each Intruder is sent, leaving out those not recorded', async () => {
+    mockMetrics()
+    await renderPage()
+    await screen.findByRole('region', { name: 'Intrusions' })
+    // Conspire, never sent, still has its row.
+    expect(cardBars('Intruder Types')).toEqual(['Ambush 3 (75%)', 'Brawl 1 (25%)', 'Conspire 0 (0%)'])
+    expect(screen.getByText(/1 intrusion from before the game recorded the type is left out\./)).toBeInTheDocument()
+  })
+
+  it('says when no intrusion records its Intruder', async () => {
+    mockMetrics([], METRICS, LETTERS, { ...INVASIONS, invasions: INVASIONS.invasions.map((i) => ({ ...i, intruder: undefined })) })
+    await renderPage()
+    await screen.findByRole('region', { name: 'Intrusions' })
+    expect(screen.getByText(/None of these intrusions records which Intruder landed\./)).toBeInTheDocument()
+  })
+
+  it('narrows the intrusions by the highest defender level and by the defenders', async () => {
+    mockMetrics()
+    await renderPage()
+    await screen.findByRole('region', { name: 'Intrusions' })
+
+    // The highest defenders are 7, 8, 9, 4, and 7: from 8 up leaves the wipe
+    // and the kill.
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Lowest level' }), '8')
+    expect(within(stat('Intrusions')).getByText('2')).toBeInTheDocument()
+    expect(within(stat('Intrusions')).getByText('Of 5 at every level and party size')).toBeInTheDocument()
+    expect(within(stat('Intruder Win Rate')).getByText('50%')).toBeInTheDocument()
+    expect(cardBars('Intruder Types')).toEqual(['Ambush 1 (50%)', 'Brawl 1 (50%)', 'Conspire 0 (0%)'])
+
+    // Level 8 alone: the pair of 8 and 9 goes by its 9.
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Highest level' }), '8')
+    expect(within(stat('Intrusions')).getByText('1')).toBeInTheDocument()
+    expect(within(stat('Intruder Win Rate')).getByText('100%')).toBeInTheDocument()
+
+    // Pairs only, at level 8: none.
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Smallest party' }), '2')
+    expect(screen.getByText(/No intrusion matches the levels and party sizes chosen, of 5 in this range\./)).toBeInTheDocument()
+
+    // Pairs at any level: the kill and the flight.
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Lowest level' }), '1')
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Highest level' }), 'Any')
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Largest party' }), '2')
+    expect(within(stat('Intrusions')).getByText('2')).toBeInTheDocument()
+    expect(within(stat('Intruder Win Rate')).getByText('0%')).toBeInTheDocument()
   })
 
   it('says when no Intruder has landed', async () => {

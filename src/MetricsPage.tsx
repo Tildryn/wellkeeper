@@ -25,9 +25,10 @@ import "./MetricsPage.css";
 // Below the Scars come the intrusions, from /metrics/invasions (see
 // Invasions): how each Intruder's landing ended and what it did to the party,
 // to tell whether the Intruders need strengthening. Then the letters sent by
-// Crow, from /metrics/letters (see Letters): a count per day. The level,
-// outcome, and party filters leave both alone; the intrusions break their own
-// figures down by party.
+// Crow, from /metrics/letters (see Letters): a count per day. The level and
+// party filters narrow the intrusions too, by their defenders (see
+// inInvasionRange); the outcome filter leaves them alone, and the letters are
+// left alone by all three.
 //
 // Shares the Demographics page's bar lists and columns, and the Economy
 // page's tiles, cards, and tables.
@@ -666,6 +667,9 @@ function LettersSection({ letters, days }: { letters: Letters; days: number }) {
 type Invasion = {
   scar: string | null;
   party_size: number | null;
+  // The Intruder's blueprint (see INTRUDER_TYPES). Null for an intrusion from
+  // before the game recorded it, and missing from an older wkserver.
+  intruder?: string | null;
   landed: number;
   ended: number | null;
   outcome: string | null;
@@ -708,6 +712,25 @@ const ENDINGS: Record<string, { label: string; side: Side; note: string }> = {
   running:   { label: "In Progress", side: "neither", note: "Still going, or cut short within the last two hours" },
 };
 const SIDE_SEG: Record<Side, string> = { intruder: "metrics-seg--intruder", defenders: "demo-seg--main", neither: "demo-seg--pending" };
+
+// The Intruders, by blueprint, each named for the Warped Fragment that sends
+// it (the fragment's INVADER_RESREF in the module), in the order the module
+// numbers them. A blueprint not named here shows as itself.
+const INTRUDER_TYPES: [string, string][] = [
+  ["pw_cr_invader1", "Ambush"],
+  ["pw_cr_invader2", "Brawl"],
+  ["pw_cr_invader3", "Conspire"],
+];
+const intruderName = (resref: string) => INTRUDER_TYPES.find(([r]) => r === resref)?.[1] ?? resref;
+
+// Whether an intrusion falls within the toolbar's level and party ranges
+// (lo to hi, hi 0 for no limit): by its highest defender's level, and by
+// the defenders in the Scar as it landed. Ranges left wide open keep every
+// intrusion, those with no defender recorded included.
+function inInvasionRange(i: Invasion, minLevel: number, maxLevel: number, minParty: number, maxParty: number): boolean {
+  const within = (v: number, lo: number, hi: number) => (lo <= 1 && !hi) || (v >= lo && (!hi || v <= hi));
+  return within(Math.max(0, ...i.defender_levels), minLevel, maxLevel) && within(i.defenders, minParty, maxParty);
+}
 
 // An invasion with no end whose Scar instance must be gone by now (it lives
 // two hours from the run's start, which is before the landing) was cut short.
@@ -759,28 +782,35 @@ const each = (t: InvasionTotals, v: number) => (t.n ? v / t.n : null);
 const perInvasionMinute = (t: InvasionTotals, v: number) => (t.minutes > 0 ? v / t.minutes : null);
 const pctOf = (f: number | null) => (f === null ? "–" : `${Math.round(f * 100)}%`);
 
-type InvasionGroupBy = "party" | "intruders" | "scar";
-const INVASION_GROUPS: [InvasionGroupBy, string][] = [["party", "Party Size"], ["intruders", "Intruders"], ["scar", "Scar"]];
+type InvasionGroupBy = "party" | "intruders" | "type" | "scar";
+const INVASION_GROUPS: [InvasionGroupBy, string][] = [["party", "Party Size"], ["intruders", "Intruders"], ["type", "Type"], ["scar", "Scar"]];
 
 // The group an invasion is filed under, and the number the groups are sorted
 // by (the Scars, which have none, go by how many invasions they drew).
 function invasionGroup(i: Invasion, by: InvasionGroupBy, data: Invasions): [string, number] {
   if (by === "party") return [plural(i.defenders, "defender", "defenders"), i.defenders];
   if (by === "intruders") return [i.intruders === 1 ? "Alone" : `${i.intruders} at once`, i.intruders];
+  if (by === "type") {
+    if (!i.intruder) return ["Not recorded", INTRUDER_TYPES.length + 1];
+    const n = INTRUDER_TYPES.findIndex(([r]) => r === i.intruder);
+    return [intruderName(i.intruder), n < 0 ? INTRUDER_TYPES.length : n];
+  }
   return [i.scar === null ? "Unknown Scar" : data.scars[i.scar] ?? i.scar, 0];
 }
 
-function InvasionsSection({ data }: { data: Invasions }) {
+// `rows` is the intrusions the toolbar's level and party ranges leave, and
+// `narrowed` says whether those ranges leave anything out.
+function InvasionsSection({ data, rows, narrowed }: { data: Invasions; rows: Invasion[]; narrowed: boolean }) {
   const [by, setBy] = useState<InvasionGroupBy>("party");
-  const all = useMemo(() => invasionTotals(data.invasions, data), [data]);
+  const all = useMemo(() => invasionTotals(rows, data), [rows, data]);
   const endings = useMemo(() => {
     const n = new Map<string, number>();
-    for (const i of data.invasions) n.set(ending(i, data), (n.get(ending(i, data)) ?? 0) + 1);
+    for (const i of rows) n.set(ending(i, data), (n.get(ending(i, data)) ?? 0) + 1);
     return Object.keys(ENDINGS).filter((k) => n.get(k)).map((k) => ({ key: k, n: n.get(k)!, ...ENDINGS[k] }));
-  }, [data]);
+  }, [rows, data]);
   const groups = useMemo(() => {
     const g = new Map<string, { order: number; rows: Invasion[] }>();
-    for (const i of data.invasions) {
+    for (const i of rows) {
       const [name, order] = invasionGroup(i, by, data);
       const e = g.get(name) ?? { order, rows: [] };
       e.rows.push(i);
@@ -788,10 +818,22 @@ function InvasionsSection({ data }: { data: Invasions }) {
     }
     return [...g].map(([name, e]) => ({ name, order: e.order, t: invasionTotals(e.rows, data) }))
       .sort((a, b) => (by === "scar" ? b.t.n - a.t.n : a.order - b.order));
-  }, [data, by]);
+  }, [rows, data, by]);
+  // How often each Intruder is sent, most used first: every one the page
+  // names, sent or not, and any other the rows hold. Intrusions from before
+  // the game recorded the Intruder are left out, and counted in `untyped`.
+  const types = useMemo(() => {
+    const g = new Map<string, Invasion[]>(INTRUDER_TYPES.map(([r]) => [r, []]));
+    for (const i of rows) if (i.intruder) g.set(i.intruder, [...(g.get(i.intruder) ?? []), i]);
+    return [...g].map(([resref, rs]) => ({ resref, name: intruderName(resref), t: invasionTotals(rs, data) }))
+      .sort((a, b) => b.t.n - a.t.n);
+  }, [rows, data]);
+  const typed = types.reduce((s, x) => s + x.t.n, 0);
+  const untyped = rows.length - typed;
+  const maxType = Math.max(...types.map((x) => x.t.n), 1);
   const count = (key: string) => endings.find((e) => e.key === key)?.n ?? 0;
   const maxEnding = Math.max(...endings.map((e) => e.n), 1);
-  const recent = [...data.invasions].reverse().slice(0, 30);
+  const recent = [...rows].reverse().slice(0, 30);
   const groupLabel = INVASION_GROUPS.find(([k]) => k === by)![1];
   const year = (t: number) => new Date(t * 1000).getUTCFullYear();
   const began = data.first === null ? ""
@@ -806,11 +848,16 @@ function InvasionsSection({ data }: { data: Invasions }) {
         {data.first === null ? "None has been recorded yet." : `The count begins on ${began}.`}{" "}
         An Intruder wins by wiping the party out or driving it from the Scar, and loses by being killed, by fleeing,
         or by the party completing the Scar around it. Defenders count as killed by every Intruder within 40m when
-        they die, the reach its kill XP is paid within. The level, outcome, and party filters do not apply here;
-        the win rate is broken down by party size below.
+        they die, the reach its kill XP is paid within. The level filter goes by the highest defender's level, and
+        the party filter by the defenders in the Scar as the Intruder landed; the outcome filter does not apply here.
       </p>
       {data.invasions.length === 0 ? (
         <p className="economy__empty">No Intruder has landed in this range.</p>
+      ) : rows.length === 0 ? (
+        <p className="economy__empty">
+          No intrusion matches the levels and party sizes chosen, of {fmt(data.invasions.length)} in this range. Try
+          widening them.
+        </p>
       ) : (
         <>
           <div className="economy__stats">
@@ -818,9 +865,11 @@ function InvasionsSection({ data }: { data: Invasions }) {
               <span className="economy__stat-label">Intrusions</span>
               <span className="economy__stat-value economy__stat-value--hero">{fmt(all.n)}</span>
               <span className="economy__stat-note">
-                {data.runs.open
-                  ? `Into ${pct(data.runs.invaded, data.runs.open)} of the ${fmt(data.runs.open)} runs open to Intruders`
-                  : "No run was open to Intruders"}
+                {narrowed
+                  ? `Of ${fmt(data.invasions.length)} at every level and party size`
+                  : data.runs.open
+                    ? `Into ${pct(data.runs.invaded, data.runs.open)} of the ${fmt(data.runs.open)} runs open to Intruders`
+                    : "No run was open to Intruders"}
               </span>
             </div>
             <div className="economy__stat">
@@ -893,6 +942,49 @@ function InvasionsSection({ data }: { data: Invasions }) {
           </div>
 
           <div className="economy__card">
+            <h4>Intruder Types</h4>
+            {typed === 0 ? (
+              <p className="economy__empty">
+                None of these intrusions records which Intruder landed. The game has recorded it only since
+                December 2026.
+              </p>
+            ) : (
+              <>
+                <div className="economy__legend" aria-hidden="true">
+                  <span><i className="metrics-key--intruder" />Intruder won</span>
+                  <span><i className="demo-key--main" />Defenders won</span>
+                  <span><i className="metrics-key--pending" />Neither</span>
+                </div>
+                <p className="demo-note">
+                  How often each Warped Fragment's Intruder landed, and how its intrusions ended. Choose Type below
+                  for every figure by type.
+                  {untyped > 0 && ` ${plural(untyped, "intrusion", "intrusions")} from before the game recorded the type ${untyped === 1 ? "is" : "are"} left out.`}
+                </p>
+                <div className="demo-bars">
+                  {types.map(({ resref, name, t }) => (
+                    <BarRow key={resref} label={name} value={`${fmt(t.n)} (${pct(t.n, typed)})`} max={maxType}
+                      segments={[
+                        { n: t.won, className: SIDE_SEG.intruder },
+                        { n: t.lost, className: SIDE_SEG.defenders },
+                        { n: t.n - decided(t), className: SIDE_SEG.neither },
+                      ]}
+                      tip={<>
+                        <strong>{name}</strong>
+                        <span className="economy__tip-row">Intrusions<b>{fmt(t.n)}</b></span>
+                        <span className="economy__tip-row">Share of intrusions<b>{pct(t.n, typed)}</b></span>
+                        <span className="economy__tip-row">Intruder win rate<b>{pctOf(winRate(t))}</b></span>
+                        <span className="economy__tip-row">Won, lost<b>{fmt(t.won)} / {fmt(t.lost)}</b></span>
+                        <span className="economy__tip-row">Intruder killed<b>{pct(t.killed, t.n)}</b></span>
+                        <span className="economy__tip-row">Defenders killed per intrusion<b>{rate(each(t, t.defenders_killed))}</b></span>
+                        <span className="economy__tip-row">Median length<b>{duration(median(t.lengths))}</b></span>
+                      </>} />
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+
+          <div className="economy__card">
             <div className="demo-card-head">
               <h4>Intruder Win Rate by {groupLabel}</h4>
               <div className="bans-filter" role="group" aria-label="Group intrusions by">
@@ -905,6 +997,7 @@ function InvasionsSection({ data }: { data: Invasions }) {
             <p className="demo-note">
               {by === "party" && "Party size is the defenders in the Scar when the Intruder landed. "}
               {by === "intruders" && "Intruders in the Scar when each one landed, itself included; a second arriving later does not count for the first. "}
+              {by === "type" && "Each Intruder is named for the Warped Fragment that sends it; Not recorded is those from before the game recorded which. "}
               Greyed rows rest on fewer than {MIN_SAMPLES} decided intrusions.
             </p>
             <div className="demo-bars">
@@ -959,7 +1052,7 @@ function InvasionsSection({ data }: { data: Invasions }) {
                 <table>
                   <thead>
                     <tr>
-                      <th>Landed</th><th>Scar</th><th>Defender Levels</th><th>Intruders</th><th>Threat</th><th>Length</th>
+                      <th>Landed</th><th>Scar</th><th>Type</th><th>Defender Levels</th><th>Intruders</th><th>Threat</th><th>Length</th>
                       <th>Downed</th><th>Killed</th><th>Deaths</th><th>Respawns</th><th>Dealt</th><th>Taken</th>
                       <th>Health Left</th><th>XP</th><th>Seeds</th><th>Outcome</th>
                     </tr>
@@ -968,6 +1061,7 @@ function InvasionsSection({ data }: { data: Invasions }) {
                     {recent.map((i, n) => (
                       <tr key={n}>
                         <td>{when(i.landed)}</td><td>{i.scar === null ? "–" : data.scars[i.scar] ?? i.scar}</td>
+                        <td>{i.intruder ? intruderName(i.intruder) : "–"}</td>
                         <td>{i.defender_levels.length ? i.defender_levels.join(", ") : "–"}</td><td>{i.intruders}</td><td>{i.threat}</td>
                         <td>{duration(i.ended === null ? null : i.ended - i.landed)}</td>
                         <td>{i.downs}</td><td>{i.defenders_killed}</td><td>{i.defender_deaths}</td><td>{i.respawns}</td>
@@ -1043,6 +1137,10 @@ function MetricsPage({ authToken }: MetricsPageProps) {
   const rows = useMemo(() => (data ? data.participants.filter((p) =>
     p.level >= minLevel && (!maxLevel || p.level <= maxLevel) && (!finishedOnly || p.success) && inParty(data.runs[p.run])) : []),
   [data, minLevel, maxLevel, finishedOnly, inParty]);
+  const invasionRows = useMemo(() => (invasions && typeof invasions !== "string"
+    ? invasions.invasions.filter((i) => inInvasionRange(i, minLevel, maxLevel, minParty, maxParty)) : []),
+  [invasions, minLevel, maxLevel, minParty, maxParty]);
+  const narrowed = minLevel > 1 || maxLevel > 0 || minParty > 1 || maxParty > 0;
   // The party sizes to choose from: up to the largest in the range, or the
   // one chosen, should a shorter range have none that big.
   const partySizes = Array.from(
@@ -1132,7 +1230,8 @@ function MetricsPage({ authToken }: MetricsPageProps) {
           <p role="alert" style={{ color: "#c0323a" }}>Error: {invasions}</p>
         </section>
       )}
-      {!loading && !error && invasions && typeof invasions !== "string" && <InvasionsSection data={invasions} />}
+      {!loading && !error && invasions && typeof invasions !== "string" &&
+        <InvasionsSection data={invasions} rows={invasionRows} narrowed={narrowed} />}
 
       {!loading && !error && typeof letters === "string" && (
         <section className="economy__section" aria-labelledby="metrics-letters">
