@@ -1520,7 +1520,7 @@ function VillagersSection({ history, millersMorale }: { history: History; miller
         <div className="economy__card">
           <h4>Ration Groups</h4>
           <p className="demo-note">
-            Rations are Foodstock a head a day. Fed is the last hour's food against the group's baseline, Grey Soup included, and Soup is how much of the baseline was soup.{moraleShown && " Morale is the whole of how a group feels: its food, and the Treasury's pressures on top (the Hearth Tax, the Council's own wages for the Council's groups, and the Reeves' watch). It moves toward its Target every hour, quickly down and slowly up; Food Alone is where its food alone would put it, so the gap between Target and Food Alone is the Treasury's doing."}
+            Rations are Foodstock a head a day. Fed is the last hour's food against the group's baseline, Grey Soup included, and Soup is how much of the baseline was soup.{moraleShown && " Morale is the whole of how a group feels: its food, and the Treasury's pressures on top (the Hearth Tax, the Council's own wages for the Council's groups, and the Reeves' watch), and any Morale modifier DMs have set on the Food & Morale page or in game. It moves toward its Target every hour, quickly down and slowly up; Food Alone is where its food alone would put it, so the gap between Target and Food Alone is the Treasury's and the DMs' doing."}
           </p>
           <div className="economy__table-wrap">
             <table>
