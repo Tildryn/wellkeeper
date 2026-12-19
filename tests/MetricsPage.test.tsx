@@ -90,6 +90,25 @@ const INVASIONS = {
   lifespan: 7200,
 }
 
+// Seven changes of choice, kept apart from INVASIONS so that its tests find
+// one bar per level. At level 3, a first choice to let Intruders in, and one
+// to keep them out, which changes nothing. At level 8, a switch on in a
+// party's vote, then three off: one by a character that had died to an
+// Intruder an hour before, one that had met one four days before and lived,
+// and one that had met none in six hours. At level 9, one off from before
+// the record began.
+const SWITCHES = [
+  { at: NOW - 9000, level: 3, allow: true, first: true, source: 'gate', held: null, met: 0, died: 0, last: null },
+  { at: NOW - 8000, level: 3, allow: false, first: true, source: 'talk', held: null, met: 0, died: 0, last: null },
+  { at: NOW - 7000, level: 8, allow: true, first: false, source: 'vote', held: 86400, met: 0, died: 0, last: null },
+  { at: NOW - 1400, level: 8, allow: false, first: false, source: 'gate', held: 2 * 86400, met: 2, died: 1,
+    last: { landed: NOW - 5000, outcome: 'defeated', intruder: 'pw_cr_invader1' } },
+  { at: NOW - 1300, level: 8, allow: false, first: false, source: 'gate', held: 4 * 86400, met: 1, died: 0,
+    last: { landed: NOW - 4 * 86400, outcome: 'killed', intruder: 'pw_cr_invader2' } },
+  { at: NOW - 1200, level: 8, allow: false, first: false, source: 'talk', held: 6 * 3600, met: 0, died: 0, last: null },
+  { at: NOW - 1100, level: 9, allow: false, first: false, source: 'gate', held: null, met: 0, died: 0, last: null },
+]
+
 function mockMetrics(requested: string[] = [], body: object = METRICS, letters: object = LETTERS, invasions: object = INVASIONS) {
   server.use(
     http.get(`${API}/metrics/scars`, ({ request }) => {
@@ -396,6 +415,53 @@ describe('MetricsPage', () => {
     await renderPage()
     await screen.findByRole('region', { name: 'Intrusions' })
     expect(screen.queryByRole('heading', { name: 'Who Lets Intruders In' })).not.toBeInTheDocument()
+  })
+
+  it('counts the switches on and off at each level, and what came before each switch off', async () => {
+    mockMetrics([], METRICS, LETTERS, { ...INVASIONS, switches: SWITCHES })
+    await renderPage()
+    await screen.findByRole('region', { name: 'Intrusions' })
+    // The first choice to keep them out is no switch, and has no bar.
+    expect(cardBars('Switching Intruders On and Off')).toEqual(['Level 3 1 on, 0 off', 'Level 8 1 on, 3 off', 'Level 9 0 on, 1 off'])
+    expect(screen.getByText(/Characters switched Intruders on twice in this range and off 4 times, and 1 character chose to forbid them at its first choice, which changes nothing\. 50% of the switches on came in a party's vote\./))
+      .toBeInTheDocument()
+    expect(cardBars('Before Switching Intruders Off'))
+      .toEqual(['Died to an Intruder 1 (25%)', 'Met Them and Lived 1 (25%)', 'Met None 1 (25%)', 'Not Known 1 (25%)'])
+    expect(screen.getByText(/1 of the 4 switches off came within a day of the character's latest invasion\. Characters had let them in for a median of 2 days before switching them off, of the 3 whose switch on was recorded\./))
+      .toBeInTheDocument()
+  })
+
+  it('narrows the switches by the character\'s level as it switched', async () => {
+    mockMetrics([], METRICS, LETTERS, { ...INVASIONS, switches: SWITCHES })
+    await renderPage()
+    await screen.findByRole('region', { name: 'Intrusions' })
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Lowest level' }), '9')
+    expect(cardBars('Switching Intruders On and Off')).toEqual(['Level 9 0 on, 1 off'])
+    expect(cardBars('Before Switching Intruders Off')).toEqual(['Died to an Intruder 0 (0%)', 'Met Them and Lived 0 (0%)', 'Met None 0 (0%)', 'Not Known 1 (100%)'])
+    expect(screen.getByText(/The one switch off did not come within a day/)).toBeInTheDocument()
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Lowest level' }), '10')
+    expect(screen.getByText(/No character of the levels chosen switched in this range\./)).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Before Switching Intruders Off' })).not.toBeInTheDocument()
+  })
+
+  it('says when no switch is recorded, and leaves the card out for an older wkserver', async () => {
+    mockMetrics([], METRICS, LETTERS, { ...INVASIONS, switches: null })
+    await renderPage()
+    await screen.findByRole('region', { name: 'Intrusions' })
+    expect(screen.getByText('The game is not recording switches here yet.')).toBeInTheDocument()
+    cleanup()
+
+    mockMetrics([], METRICS, LETTERS, { ...INVASIONS, switches: [] })
+    await renderPage()
+    await screen.findByRole('region', { name: 'Intrusions' })
+    expect(screen.getByText('No character switched in this range.')).toBeInTheDocument()
+    cleanup()
+
+    mockMetrics()
+    await renderPage()
+    await screen.findByRole('region', { name: 'Intrusions' })
+    expect(screen.queryByRole('heading', { name: 'Switching Intruders On and Off' })).not.toBeInTheDocument()
   })
 
   it('still shows the Scars when the intrusions cannot be loaded', async () => {

@@ -696,6 +696,10 @@ type Invasions = {
   // Intruders in (see IntrusionChoicesCard). Null when wkserver cannot read
   // the servervault, and missing from an older wkserver.
   choices?: IntrusionChoice[] | null;
+  // Each change of a character's choice in the range (see
+  // IntrusionSwitchesCard). Null until the game records them, and missing
+  // from an older wkserver.
+  switches?: IntrusionSwitch[] | null;
   first: number | null;
   now: number;
   lifespan: number;
@@ -707,6 +711,51 @@ type Invasions = {
 // as if forbidden). The game writes the var only when its player chooses.
 type IntrusionChoice = { level: number; allow: number; forbid: number; unset: number };
 const choiceTotal = (c: Omit<IntrusionChoice, "level">) => c.allow + c.forbid + c.unset;
+
+// One change of a character's choice, as the game records it once the change
+// has stood for 30 seconds (pw_inc_intrswch in the module). `source` is where
+// it was made: the Scar's own window ("gate"), the party's Intrusions vote
+// ("vote"), or the conversation at the gate ("talk"). `held` is how long the
+// previous choice had stood, null for a first choice or one made before the
+// record began; `met` and `died` are the invasions the character defended
+// against while it stood, and those it died in. `last` is the latest
+// invasion it ever defended against.
+type IntrusionSwitch = {
+  at: number;
+  level: number;
+  allow: boolean;
+  first: boolean;
+  source: string;
+  held: number | null;
+  met: number;
+  died: number;
+  last: { landed: number; outcome: string | null; intruder: string | null } | null;
+};
+// A switch on lets Intruders in that were kept out, by a choice or by never
+// having chosen; a switch off keeps out those that were let in. A first
+// choice to forbid them changes nothing the game does, so it is neither, and
+// is counted apart.
+const switchedOn = (s: IntrusionSwitch) => s.allow;
+const switchedOff = (s: IntrusionSwitch) => !s.allow && !s.first;
+// What a character had met of Intruders while it let them in, before it
+// switched them off. A run draws an Intruder only when every member allows
+// them, so these are all it met. One that allowed them since before the
+// record began and has met none since cannot be told from one that met some.
+const BEFORE_OFF: { label: string; note: string; seg: string; test: (s: IntrusionSwitch) => boolean }[] = [
+  { label: "Died to an Intruder", note: "Died in at least one invasion while it let them in", seg: "metrics-seg--intruder",
+    test: (s) => s.died > 0 },
+  { label: "Met Them and Lived", note: "Was in at least one invasion, and died in none", seg: "demo-seg--main",
+    test: (s) => s.met > 0 && s.died === 0 },
+  { label: "Met None", note: "No Intruder landed in any of its runs", seg: "demo-seg--pending",
+    test: (s) => s.met === 0 && s.held !== null },
+  { label: "Not Known", note: "Let them in since before the record began, and has met none since", seg: "demo-seg--pending",
+    test: (s) => s.met === 0 && s.held === null },
+];
+// How long a choice stood: in days once it is a day, then hours, then minutes.
+const heldFor = (s: number) =>
+  s >= 86400 ? plural(Math.round(s / 86400), "day", "days")
+    : s >= 3600 ? plural(Math.round(s / 3600), "hour", "hours")
+      : plural(Math.max(1, Math.round(s / 60)), "minute", "minutes");
 
 // Whose win an ending is. An Intruder is there to put the party down or drive
 // it out of the Scar; it loses by being put down, by its player stepping out
@@ -885,15 +934,134 @@ function IntrusionChoicesCard({ all, choices, minLevel, maxLevel }: {
   );
 }
 
+const times = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${fmt(n)} times`);
+
+// How players change their minds about Intruders, from the switches the game
+// records: at each level, how often characters switched them on and off,
+// and what those switching them off had met of them first, to tell whether
+// Intruders are enjoyed or put up with. Unlike the choices above, this is a
+// history, so a character that switched twice counts twice. A switch counts
+// by the character's level as it switched; the party filter does not apply.
+// The bars are counts, on one scale, so the levels show where the switching
+// happens.
+function IntrusionSwitchesCard({ all, switches }: {
+  all: IntrusionSwitch[] | null;   // every level, as wkserver sent them
+  switches: IntrusionSwitch[];     // the levels the toolbar leaves
+}) {
+  const on = switches.filter(switchedOn);
+  const off = switches.filter(switchedOff);
+  const firstForbid = switches.length - on.length - off.length;
+  const voted = on.filter((s) => s.source === "vote").length;
+  const levels = new Map<number, IntrusionSwitch[]>();
+  for (const s of switches) if (switchedOn(s) || switchedOff(s)) levels.set(s.level, [...(levels.get(s.level) ?? []), s]);
+  const rows = [...levels].sort(([a], [b]) => a - b);
+  const max = Math.max(1, ...rows.map(([, ss]) => ss.length));
+  const helds = off.flatMap((s) => (s.held === null ? [] : [s.held]));
+  const keptFor = median(helds);
+  // Switched off within a day of the latest invasion the character met.
+  const soon = off.filter((s) => s.met > 0 && s.last !== null && s.at - s.last.landed < 86400).length;
+
+  const bar = (level: number, ss: IntrusionSwitch[]) => {
+    const n = ss.filter(switchedOn).length;
+    const f = ss.filter(switchedOff).length;
+    const first = ss.filter((s) => switchedOn(s) && s.first).length;
+    const vote = ss.filter((s) => switchedOn(s) && s.source === "vote").length;
+    return (
+      <BarRow key={level} label={`Level ${level}`} value={`${fmt(n)} on, ${fmt(f)} off`} max={max}
+        segments={[{ n, className: "metrics-seg--intruder" }, { n: f, className: "demo-seg--main" }]}
+        tip={<>
+          <strong>Level {level}</strong>
+          <span className="economy__tip-row"><i className="metrics-key--intruder" />Switched on<b>{fmt(n)}</b></span>
+          {first > 0 && <span className="economy__tip-row">Of them, first choices<b>{fmt(first)}</b></span>}
+          {vote > 0 && <span className="economy__tip-row">Of them, in a party's vote<b>{fmt(vote)}</b></span>}
+          <span className="economy__tip-row"><i className="demo-key--main" />Switched off<b>{fmt(f)}</b></span>
+        </>} />
+    );
+  };
+
+  return (
+    <>
+      <div className="economy__card">
+        <h4>Switching Intruders On and Off</h4>
+        {all === null ? (
+          <p className="economy__empty">The game is not recording switches here yet.</p>
+        ) : all.length === 0 ? (
+          <p className="economy__empty">No character switched in this range.</p>
+        ) : switches.length === 0 ? (
+          <p className="economy__empty">No character of the levels chosen switched in this range. Try widening them.</p>
+        ) : (
+          <>
+            {rows.length > 0 && (
+              <div className="economy__legend" aria-hidden="true">
+                <span><i className="metrics-key--intruder" />Switched On</span>
+                <span><i className="demo-key--main" />Switched Off</span>
+              </div>
+            )}
+            <p className="demo-note">
+              Characters switched Intruders on {times(on.length)} in this range and off {times(off.length)}
+              {firstForbid > 0 && (
+                <>
+                  , and {plural(firstForbid, "character", "characters")} chose to forbid them at{" "}
+                  {firstForbid === 1 ? "its" : "their"} first choice, which changes nothing
+                </>
+              )}
+              .{on.length > 0 && ` ${pct(voted, on.length)} of the switches on came in a party's vote.`}{" "}
+              A switch counts once it has stood for 30 seconds, by the character's level as it switched, and a
+              character that switched twice counts twice; the party filter does not apply.
+            </p>
+            {rows.length > 0 && <div className="demo-bars">{rows.map(([level, ss]) => bar(level, ss))}</div>}
+          </>
+        )}
+      </div>
+      {off.length > 0 && (
+        <div className="economy__card">
+          <h4>Before Switching Intruders Off</h4>
+          <p className="demo-note">
+            What each character had met of Intruders while it let them in.{" "}
+            {off.length === 1 ? `The one switch off ${soon ? "came" : "did not come"}`
+              : `${soon ? fmt(soon) : "None"} of the ${fmt(off.length)} switches off came`}{" "}
+            within a day of the character's latest invasion.
+            {keptFor !== null && (
+              ` Characters had let them in for a median of ${heldFor(keptFor)} before switching them off` +
+              (helds.length < off.length ? `, of the ${fmt(helds.length)} whose switch on was recorded.` : ".")
+            )}
+          </p>
+          <div className="demo-bars">
+            {BEFORE_OFF.map((b) => {
+              const n = off.filter(b.test).length;
+              return (
+                <BarRow key={b.label} label={b.label} value={`${fmt(n)} (${pct(n, off.length)})`} max={off.length}
+                  segments={[{ n, className: b.seg }]}
+                  tip={<>
+                    <strong>{b.label}</strong>
+                    <span>{b.note}</span>
+                    <span className="economy__tip-row">Switches off<b>{fmt(n)} of {fmt(off.length)}</b></span>
+                  </>} />
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 // `rows` is the intrusions the toolbar's level and party ranges leave, and
 // `narrowed` says whether those ranges leave anything out. `choices` is the
-// characters of the levels it leaves (see IntrusionChoicesCard); undefined
-// from an older wkserver, which leaves the card out.
-function InvasionsSection({ data, rows, narrowed, choices, minLevel, maxLevel }: {
-  data: Invasions; rows: Invasion[]; narrowed: boolean; choices: IntrusionChoice[]; minLevel: number; maxLevel: number;
+// characters of the levels it leaves (see IntrusionChoicesCard), and
+// `switches` the changes of choice of those levels (IntrusionSwitchesCard);
+// each is undefined from an older wkserver, which leaves its card out.
+function InvasionsSection({ data, rows, narrowed, choices, switches, minLevel, maxLevel }: {
+  data: Invasions; rows: Invasion[]; narrowed: boolean; choices: IntrusionChoice[]; switches: IntrusionSwitch[];
+  minLevel: number; maxLevel: number;
 }) {
-  const choicesCard = data.choices === undefined ? null
-    : <IntrusionChoicesCard all={data.choices} choices={choices} minLevel={minLevel} maxLevel={maxLevel} />;
+  const choicesCard = (
+    <>
+      {data.choices !== undefined &&
+        <IntrusionChoicesCard all={data.choices} choices={choices} minLevel={minLevel} maxLevel={maxLevel} />}
+      {data.switches !== undefined && <IntrusionSwitchesCard all={data.switches} switches={switches} />}
+    </>
+  );
   const [by, setBy] = useState<InvasionGroupBy>("party");
   const all = useMemo(() => invasionTotals(rows, data), [rows, data]);
   const endings = useMemo(() => {
@@ -1244,6 +1412,9 @@ function MetricsPage({ authToken }: MetricsPageProps) {
   const choiceRows = useMemo(() => (invasions && typeof invasions !== "string" && invasions.choices
     ? invasions.choices.filter((c) => c.level >= minLevel && (!maxLevel || c.level <= maxLevel)) : []),
   [invasions, minLevel, maxLevel]);
+  const switchRows = useMemo(() => (invasions && typeof invasions !== "string" && invasions.switches
+    ? invasions.switches.filter((s) => s.level >= minLevel && (!maxLevel || s.level <= maxLevel)) : []),
+  [invasions, minLevel, maxLevel]);
   const narrowed = minLevel > 1 || maxLevel > 0 || minParty > 1 || maxParty > 0;
   // The party sizes to choose from: up to the largest in the range, or the
   // one chosen, should a shorter range have none that big.
@@ -1336,7 +1507,7 @@ function MetricsPage({ authToken }: MetricsPageProps) {
       )}
       {!loading && !error && invasions && typeof invasions !== "string" &&
         <InvasionsSection data={invasions} rows={invasionRows} narrowed={narrowed} choices={choiceRows}
-          minLevel={minLevel} maxLevel={maxLevel} />}
+          switches={switchRows} minLevel={minLevel} maxLevel={maxLevel} />}
 
       {!loading && !error && typeof letters === "string" && (
         <section className="economy__section" aria-labelledby="metrics-letters">
