@@ -24,11 +24,13 @@ import "./MetricsPage.css";
 //
 // Below the Scars come the intrusions, from /metrics/invasions (see
 // Invasions): how each Intruder's landing ended and what it did to the party,
-// to tell whether the Intruders need strengthening. Then the letters sent by
+// to tell whether the Intruders need strengthening, and how many characters
+// let Intruders in at all (see IntrusionChoicesCard). Then the letters sent by
 // Crow, from /metrics/letters (see Letters): a count per day. The level and
 // party filters narrow the intrusions too, by their defenders (see
-// inInvasionRange); the outcome filter leaves them alone, and the letters are
-// left alone by all three.
+// inInvasionRange), and the level filter the characters by their own level;
+// the outcome filter leaves them alone, and the letters are left alone by all
+// three.
 //
 // Shares the Demographics page's bar lists and columns, and the Economy
 // page's tiles, cards, and tables.
@@ -690,10 +692,21 @@ type Invasions = {
   invasions: Invasion[];
   scars: Record<string, string>;
   runs: { total: number; open: number; invaded: number };
+  // The characters played in the range, by level and by whether they let
+  // Intruders in (see IntrusionChoicesCard). Null when wkserver cannot read
+  // the servervault, and missing from an older wkserver.
+  choices?: IntrusionChoice[] | null;
   first: number | null;
   now: number;
   lifespan: number;
 };
+
+// The characters of one level, as wkserver counts them from the servervault:
+// those whose ALLOW_INTRUSIONS player var allows Intruders, those whose
+// forbids them, and those with none, who have never chosen (and are kept out
+// as if forbidden). The game writes the var only when its player chooses.
+type IntrusionChoice = { level: number; allow: number; forbid: number; unset: number };
+const choiceTotal = (c: Omit<IntrusionChoice, "level">) => c.allow + c.forbid + c.unset;
 
 // Whose win an ending is. An Intruder is there to put the party down or drive
 // it out of the Scar; it loses by being put down, by its player stepping out
@@ -798,9 +811,89 @@ function invasionGroup(i: Invasion, by: InvasionGroupBy, data: Invasions): [stri
   return [i.scar === null ? "Unknown Scar" : data.scars[i.scar] ?? i.scar, 0];
 }
 
+// Who lets Intruders in: of the characters played in the range, the share
+// whose choice at a Scar's gate allows Intruders, forbids them, or was never
+// made, for the levels the toolbar leaves and for each of them. Each bar is
+// that level's characters as a whole, so the levels' shares line up whatever
+// their numbers; the tip gives the numbers. The choice is the one each
+// character holds now, since the servervault keeps no history. The party
+// filter is about runs and leaves this alone.
+function IntrusionChoicesCard({ all, choices, minLevel, maxLevel }: {
+  all: IntrusionChoice[] | null;   // every level, as wkserver sent them
+  choices: IntrusionChoice[];      // the levels the toolbar leaves
+  minLevel: number;
+  maxLevel: number;
+}) {
+  const sum = choices.reduce((t, c) => ({ allow: t.allow + c.allow, forbid: t.forbid + c.forbid, unset: t.unset + c.unset }),
+    { allow: 0, forbid: 0, unset: 0 });
+  const n = choiceTotal(sum);
+  const chose = sum.allow + sum.forbid;
+  const levels = minLevel <= 1 && !maxLevel ? "Every level"
+    : minLevel === maxLevel ? `Level ${minLevel}` : `Levels ${minLevel} to ${maxLevel || MAX_LEVEL}`;
+  const bar = (label: string, c: Omit<IntrusionChoice, "level">) => {
+    const total = choiceTotal(c);
+    return (
+      <BarRow key={label} label={label} value={`${pct(c.allow, total)} allow`} max={total} muted={total < MIN_SAMPLES}
+        segments={[
+          { n: c.allow, className: SIDE_SEG.intruder },
+          { n: c.forbid, className: SIDE_SEG.defenders },
+          { n: c.unset, className: SIDE_SEG.neither },
+        ]}
+        tip={<>
+          <strong>{label}</strong>
+          <span className="economy__tip-row">Characters<b>{fmt(total)}</b></span>
+          <span className="economy__tip-row"><i className="metrics-key--intruder" />Allow Intruders<b>{fmt(c.allow)} ({pct(c.allow, total)})</b></span>
+          <span className="economy__tip-row"><i className="demo-key--main" />Forbid them<b>{fmt(c.forbid)} ({pct(c.forbid, total)})</b></span>
+          <span className="economy__tip-row"><i className="metrics-key--pending" />Never chose<b>{fmt(c.unset)} ({pct(c.unset, total)})</b></span>
+          <span className="economy__tip-row">Allow, of those who chose<b>{pct(c.allow, c.allow + c.forbid)}</b></span>
+        </>} />
+    );
+  };
+
+  return (
+    <div className="economy__card">
+      <h4>Who Lets Intruders In</h4>
+      {all === null ? (
+        <p className="economy__empty">
+          Wellkeeper cannot read the servervault here, which holds each character's choice.
+        </p>
+      ) : all.length === 0 ? (
+        <p className="economy__empty">No character was played in this range.</p>
+      ) : n === 0 ? (
+        <p className="economy__empty">No character played in this range is of the levels chosen. Try widening them.</p>
+      ) : (
+        <>
+          <div className="economy__legend" aria-hidden="true">
+            <span><i className="metrics-key--intruder" />Allow Intruders</span>
+            <span><i className="demo-key--main" />Forbid them</span>
+            <span><i className="metrics-key--pending" />Never chose</span>
+          </div>
+          <p className="demo-note">
+            {pct(sum.allow, n)} of the {plural(n, "character", "characters")} played in this range allow Intruders,{" "}
+            {pct(sum.forbid, n)} forbid them, and {pct(sum.unset, n)} have never chosen, which counts as forbidding
+            them.{chose > 0 && ` Of those who chose, ${pct(sum.allow, chose)} allow them.`}{" "}
+            Each character counts as it chooses now, by its own level; the party filter does not apply. Greyed rows
+            rest on fewer than {MIN_SAMPLES} characters.
+          </p>
+          <div className="demo-bars">
+            {choices.length > 1 && bar(levels, sum)}
+            {choices.map((c) => bar(`Level ${c.level}`, c))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 // `rows` is the intrusions the toolbar's level and party ranges leave, and
-// `narrowed` says whether those ranges leave anything out.
-function InvasionsSection({ data, rows, narrowed }: { data: Invasions; rows: Invasion[]; narrowed: boolean }) {
+// `narrowed` says whether those ranges leave anything out. `choices` is the
+// characters of the levels it leaves (see IntrusionChoicesCard); undefined
+// from an older wkserver, which leaves the card out.
+function InvasionsSection({ data, rows, narrowed, choices, minLevel, maxLevel }: {
+  data: Invasions; rows: Invasion[]; narrowed: boolean; choices: IntrusionChoice[]; minLevel: number; maxLevel: number;
+}) {
+  const choicesCard = data.choices === undefined ? null
+    : <IntrusionChoicesCard all={data.choices} choices={choices} minLevel={minLevel} maxLevel={maxLevel} />;
   const [by, setBy] = useState<InvasionGroupBy>("party");
   const all = useMemo(() => invasionTotals(rows, data), [rows, data]);
   const endings = useMemo(() => {
@@ -852,12 +945,18 @@ function InvasionsSection({ data, rows, narrowed }: { data: Invasions; rows: Inv
         the party filter by the defenders in the Scar as the Intruder landed; the outcome filter does not apply here.
       </p>
       {data.invasions.length === 0 ? (
-        <p className="economy__empty">No Intruder has landed in this range.</p>
+        <>
+          <p className="economy__empty">No Intruder has landed in this range.</p>
+          {choicesCard}
+        </>
       ) : rows.length === 0 ? (
-        <p className="economy__empty">
-          No intrusion matches the levels and party sizes chosen, of {fmt(data.invasions.length)} in this range. Try
-          widening them.
-        </p>
+        <>
+          <p className="economy__empty">
+            No intrusion matches the levels and party sizes chosen, of {fmt(data.invasions.length)} in this range. Try
+            widening them.
+          </p>
+          {choicesCard}
+        </>
       ) : (
         <>
           <div className="economy__stats">
@@ -914,6 +1013,8 @@ function InvasionsSection({ data, rows, narrowed }: { data: Invasions; rows: Inv
               <span className="economy__stat-note">And {rate(each(all, all.seeds))} forging seeds, per intrusion</span>
             </div>
           </div>
+
+          {choicesCard}
 
           <div className="economy__card">
             <h4>How Intrusions End</h4>
@@ -1140,6 +1241,9 @@ function MetricsPage({ authToken }: MetricsPageProps) {
   const invasionRows = useMemo(() => (invasions && typeof invasions !== "string"
     ? invasions.invasions.filter((i) => inInvasionRange(i, minLevel, maxLevel, minParty, maxParty)) : []),
   [invasions, minLevel, maxLevel, minParty, maxParty]);
+  const choiceRows = useMemo(() => (invasions && typeof invasions !== "string" && invasions.choices
+    ? invasions.choices.filter((c) => c.level >= minLevel && (!maxLevel || c.level <= maxLevel)) : []),
+  [invasions, minLevel, maxLevel]);
   const narrowed = minLevel > 1 || maxLevel > 0 || minParty > 1 || maxParty > 0;
   // The party sizes to choose from: up to the largest in the range, or the
   // one chosen, should a shorter range have none that big.
@@ -1231,7 +1335,8 @@ function MetricsPage({ authToken }: MetricsPageProps) {
         </section>
       )}
       {!loading && !error && invasions && typeof invasions !== "string" &&
-        <InvasionsSection data={invasions} rows={invasionRows} narrowed={narrowed} />}
+        <InvasionsSection data={invasions} rows={invasionRows} narrowed={narrowed} choices={choiceRows}
+          minLevel={minLevel} maxLevel={maxLevel} />}
 
       {!loading && !error && typeof letters === "string" && (
         <section className="economy__section" aria-labelledby="metrics-letters">

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import MetricsPage from '@/MetricsPage'
@@ -79,6 +79,12 @@ const INVASIONS = {
   ],
   scars: { pw_ar_scarforge: 'The Forge', pw_ar_scardog: 'Dog Scar' },
   runs: { total: 10, open: 6, invaded: 3 },
+  // Twelve characters played: two at level 3, one of them never asked; ten
+  // at level 8, six of them letting Intruders in.
+  choices: [
+    { level: 3, allow: 1, forbid: 0, unset: 1 },
+    { level: 8, allow: 6, forbid: 2, unset: 2 },
+  ],
   first: NOW - 10000,
   now: NOW,
   lifespan: 7200,
@@ -343,6 +349,53 @@ describe('MetricsPage', () => {
     const region = within(await screen.findByRole('region', { name: 'Intrusions' }))
     expect(region.getByText(/None has been recorded yet\./)).toBeInTheDocument()
     expect(region.getByText('No Intruder has landed in this range.')).toBeInTheDocument()
+  })
+
+  it('says how many characters let Intruders in, and at each level', async () => {
+    mockMetrics()
+    await renderPage()
+    await screen.findByRole('region', { name: 'Intrusions' })
+    expect(cardBars('Who Lets Intruders In')).toEqual(['Every level 58% allow', 'Level 3 50% allow', 'Level 8 60% allow'])
+    expect(screen.getByText(/58% of the 12 characters played in this range allow Intruders, 17% forbid them, and 25% have never chosen/))
+      .toBeInTheDocument()
+    expect(screen.getByText(/Of those who chose, 78% allow them\./)).toBeInTheDocument()
+    // Two characters are too few to go on.
+    const level3 = screen.getByText('Level 3', { selector: '.demo-bar__label' }).parentElement!
+    expect(level3).toHaveClass('demo-bar--muted')
+  })
+
+  it('narrows the characters by their own level, and not by party', async () => {
+    mockMetrics()
+    await renderPage()
+    await screen.findByRole('region', { name: 'Intrusions' })
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Lowest level' }), '8')
+    // One level left, so no row for the levels together.
+    expect(cardBars('Who Lets Intruders In')).toEqual(['Level 8 60% allow'])
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Smallest party' }), '3')
+    expect(cardBars('Who Lets Intruders In')).toEqual(['Level 8 60% allow'])
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Lowest level' }), '9')
+    expect(screen.getByText(/No character played in this range is of the levels chosen\./)).toBeInTheDocument()
+  })
+
+  it('counts the characters even when no Intruder has landed', async () => {
+    mockMetrics([], METRICS, LETTERS, { ...INVASIONS, invasions: [], scars: {}, runs: { total: 0, open: 0, invaded: 0 }, first: null })
+    await renderPage()
+    await screen.findByRole('region', { name: 'Intrusions' })
+    expect(cardBars('Who Lets Intruders In')).toEqual(['Every level 58% allow', 'Level 3 50% allow', 'Level 8 60% allow'])
+  })
+
+  it('says when the servervault cannot be read, and leaves the card out for an older wkserver', async () => {
+    mockMetrics([], METRICS, LETTERS, { ...INVASIONS, choices: null })
+    await renderPage()
+    await screen.findByRole('region', { name: 'Intrusions' })
+    expect(screen.getByText(/Wellkeeper cannot read the servervault here/)).toBeInTheDocument()
+    cleanup()
+
+    mockMetrics([], METRICS, LETTERS, { ...INVASIONS, choices: undefined })
+    await renderPage()
+    await screen.findByRole('region', { name: 'Intrusions' })
+    expect(screen.queryByRole('heading', { name: 'Who Lets Intruders In' })).not.toBeInTheDocument()
   })
 
   it('still shows the Scars when the intrusions cannot be loaded', async () => {
