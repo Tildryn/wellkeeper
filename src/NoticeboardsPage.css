@@ -1,0 +1,45 @@
+/* The Noticeboards page. Cards come from EconomyPage.css, and the list beside
+   the chosen board, its fields, notices, and buttons from ProjectsPage.css;
+   this adds the filter and the posts. */
+
+.noticeboards__filter { width: 100%; box-sizing: border-box; flex: none; }
+
+/* ── Posts ────────────────────────────────────────────── */
+
+.noticeboards__posts { list-style: none; margin: 0; padding: 0; display: grid; }
+
+.noticeboards__post {
+  display: grid;
+  gap: 6px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.noticeboards__post:first-child { border-top: none; padding-top: 2px; }
+
+.noticeboards__post-head { display: flex; align-items: flex-start; gap: 6px 12px; }
+.noticeboards__post-head .projects__buttons { margin-left: auto; }
+.noticeboards__post-title { margin: 0; font-size: 16px; color: var(--text-h); overflow-wrap: anywhere; }
+.noticeboards__post-title--none { color: var(--text-muted); font-style: italic; }
+
+.noticeboards__byline {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.noticeboards__poster { color: var(--text-h); font-weight: 600; }
+.noticeboards__byline .refresh-btn svg { width: 13px; height: 13px; vertical-align: -2px; }
+
+/* As a player reads it, once they open the post at the board. */
+.noticeboards__body {
+  margin: 0;
+  padding-left: 10px;
+  border-left: 3px solid var(--accent-border);
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.noticeboards__body--none { border-left-color: var(--border); color: var(--text-muted); }
