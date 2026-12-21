@@ -27,6 +27,7 @@ import MetricsPage from "./MetricsPage";
 import RuneIndexPage from "./RuneIndexPage";
 import ProjectsPage from "./ProjectsPage";
 import FoodMoralePage from "./FoodMoralePage";
+import EventsPage from "./EventsPage";
 import { IconRefresh } from "./Icons";
 import { PAGES, PAGE_TITLES, type Page } from "./pages";
 import type { OnlinePlayer, OnlineDM, Ban, BanBase, BanDetails, PlayerData, PlayerSession, CdKey, BanTarget, BanPayload, BanEditFields, ExpandGen, CharacterView, InnerWorldState, LocationView, NotesView, NoteCounts, SheetView } from "./types";
@@ -760,6 +761,7 @@ function App() {
         {isDM && activePage === PAGES.ECONOMY && <EconomyPage authToken={authToken} />}
         {isDM && activePage === PAGES.PROJECTS && <ProjectsPage authToken={authToken} />}
         {isDM && activePage === PAGES.FOOD_MORALE && <FoodMoralePage authToken={authToken} />}
+        {isDM && activePage === PAGES.EVENTS && <EventsPage authToken={authToken} onSheet={setSheetView} />}
         {isDM && activePage === PAGES.DEMOGRAPHICS && <DemographicsPage authToken={authToken} />}
         {isDM && activePage === PAGES.METRICS && <MetricsPage authToken={authToken} />}
         {isDM && activePage === PAGES.RUNES && <RuneIndexPage authToken={authToken} />}

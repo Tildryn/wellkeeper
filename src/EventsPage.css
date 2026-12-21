@@ -1,0 +1,73 @@
+/* The Events page. Cards come from EconomyPage.css, and the list beside the
+   chosen event, its fields, notices, and buttons from ProjectsPage.css; this
+   adds the filter, the participants and their private notes, and the search
+   for more. */
+
+.dmevents__filter,
+.dmevents__search { width: 100%; box-sizing: border-box; flex: none; }
+
+.dmevents__row { display: flex; flex-wrap: wrap; gap: 10px; }
+.dmevents__row > .dmevents__name { flex: 1 1 260px; min-width: 0; }
+.projects__field .dmevents__date { width: auto; font-weight: 400; }
+
+/* ── Participants ─────────────────────────────────────── */
+
+.dmevents__people,
+.dmevents__found { list-style: none; margin: 0; padding: 0; display: grid; }
+
+.dmevents__person {
+  display: grid;
+  gap: 6px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+.dmevents__person:first-child { border-top: none; }
+
+.dmevents__person-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.dmevents__person-head .projects__buttons { margin-left: auto; flex-wrap: wrap; }
+.dmevents__person-name { color: var(--text-h); font-weight: 600; overflow-wrap: anywhere; }
+.dmevents__person-head .refresh-btn svg { width: 13px; height: 13px; vertical-align: -2px; }
+
+.dmevents__online { font-size: 13px; color: var(--text-muted); }
+.dmevents__online--on { color: #86c98a; }
+
+/* As the character reads it, under the PC Description on their Timeline. */
+.dmevents__note {
+  margin: 0;
+  padding-left: 10px;
+  border-left: 3px solid var(--accent-border);
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dmevents__note--none { border-left-color: var(--border); color: var(--text-muted); }
+
+.dmevents__note-edit { display: grid; gap: 8px; }
+.dmevents__note-edit textarea {
+  font: inherit;
+  font-size: 15px;
+  color: var(--text-h);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 70px;
+  resize: vertical;
+}
+
+/* ── Finding more ─────────────────────────────────────── */
+
+.dmevents__found li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  /* The height of a row with its Add button, which one Taking Part has not. */
+  min-height: 30px;
+  padding: 5px 0;
+  border-top: 1px solid var(--border);
+}
+.dmevents__found li:first-child { border-top: none; }
+.dmevents__found .dmevents__person-name { font-weight: 400; }
