@@ -246,6 +246,12 @@ export interface LocationView {
   name: string;
 }
 
+// The character the Chat Log page is showing.
+export interface ChatLogView {
+  pcid: string;
+  name: string;
+}
+
 // A character whose Character Sheet is open.
 export interface SheetView {
   pcid: string;

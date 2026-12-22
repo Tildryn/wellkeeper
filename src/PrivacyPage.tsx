@@ -12,7 +12,7 @@ function PrivacyPage({ onBack }: PrivacyPageProps) {
           <h1 className="login-card__title">Privacy Policy</h1>
           <button className="login-form__link" onClick={onBack} aria-label="Back to login"><span aria-hidden="true">← </span>Back</button>
         </div>
-        <p className="privacy-card__updated">Last updated: July 2026</p>
+        <p className="privacy-card__updated">Last updated: December 2026</p>
 
         <section className="privacy-section">
           <h2 className="privacy-section__heading">Who we are</h2>
@@ -27,6 +27,7 @@ function PrivacyPage({ onBack }: PrivacyPageProps) {
             <li>CD Key identifiers</li>
             <li>IP addresses</li>
             <li>Login and logout timestamps</li>
+            <li>What is said in the in-game chat, including private messages (tells). Dungeon Masters can look up what a character has said, other than in private messages</li>
             <li>Ban records, including the reason and the Dungeon Master or administrator responsible</li>
           </ul>
           <p>For registered accounts, we store your email address and a hashed password. Passwords are never stored in plain text.</p>
@@ -39,7 +40,7 @@ function PrivacyPage({ onBack }: PrivacyPageProps) {
 
         <section className="privacy-section">
           <h2 className="privacy-section__heading">How long we keep it</h2>
-          <p>Session and account data is retained for as long as is reasonably necessary for administration purposes. Ban records may be retained indefinitely as part of the ongoing moderation history.</p>
+          <p>Session and account data is retained for as long as is reasonably necessary for administration purposes. In-game chat, including private messages, is deleted after about 30 days. Ban records may be retained indefinitely as part of the ongoing moderation history.</p>
         </section>
 
         <section className="privacy-section">

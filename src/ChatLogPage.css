@@ -1,0 +1,58 @@
+/* The Chat Log page. Cards come from EconomyPage.css, and the list beside the
+   chosen character, its fields, and buttons from ProjectsPage.css; this adds
+   the search and the log itself. */
+
+/* Clear of the Refresh button, which App.css puts in the corner there. */
+@media (max-width: 600px) {
+  .chat-log .list-toolbar .projects__tally { padding-right: 48px; }
+}
+
+.chat-log__filter { width: 100%; box-sizing: border-box; flex: none; }
+
+/* A list of its own to scroll, so that it never pushes the log off a narrow
+   screen or outgrows a wide one. */
+.chat-log__characters { max-height: 240px; overflow-y: auto; }
+@media (min-width: 1000px) {
+  .chat-log__characters { max-height: calc(100vh - 170px); }
+}
+
+.chat-log__search { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
+.chat-log__words { flex: 1 1 220px; }
+.chat-log__search .projects__field input { font-weight: 400; color-scheme: dark; }
+.chat-log__button { padding-block: 7px; }
+.chat-log__nearby[aria-pressed="true"] { border-color: var(--accent-border); background: var(--accent-bg); color: var(--text-h); }
+
+.chat-log__log {
+  max-height: max(320px, calc(100vh - 330px));
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  text-align: left;
+}
+
+.chat-log__heading {
+  margin: 12px 0 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.chat-log__heading:first-child { margin-top: 0; padding-top: 0; border-top: none; }
+
+/* The character's own lines stand out from those around them. */
+.chat-log__line {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  padding: 1px 8px;
+  border-left: 3px solid transparent;
+  line-height: 1.5;
+  color: var(--text);
+}
+.chat-log__line--own { border-left-color: var(--accent); background: var(--accent-bg); color: var(--text-h); }
+
+.chat-log__time { flex-shrink: 0; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.chat-log__speaker { font-weight: 600; color: var(--text-h); }
+.chat-log__line--own .chat-log__speaker { color: var(--accent); }
+.chat-log__how { color: var(--text-muted); }

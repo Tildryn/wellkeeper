@@ -29,11 +29,12 @@ import ProjectsPage from "./ProjectsPage";
 import FoodMoralePage from "./FoodMoralePage";
 import EventsPage from "./EventsPage";
 import NoticeboardsPage from "./NoticeboardsPage";
+import ChatLogPage from "./ChatLogPage";
 import EavesdropPanel from "./EavesdropPanel";
 import { useEavesdrop } from "./useEavesdrop";
 import { IconRefresh } from "./Icons";
 import { PAGES, PAGE_TITLES, type Page } from "./pages";
-import type { OnlinePlayer, OnlineDM, Ban, BanBase, BanDetails, PlayerData, PlayerSession, CdKey, BanTarget, BanPayload, BanEditFields, ExpandGen, CharacterView, InnerWorldState, LocationView, NotesView, NoteCounts, SheetView } from "./types";
+import type { OnlinePlayer, OnlineDM, Ban, BanBase, BanDetails, PlayerData, PlayerSession, CdKey, BanTarget, BanPayload, BanEditFields, ExpandGen, CharacterView, ChatLogView, InnerWorldState, LocationView, NotesView, NoteCounts, SheetView } from "./types";
 import "./App.css";
 
 type AuthView = "login" | "register" | "reset_password" | "forgot_password" | "privacy";
@@ -86,6 +87,9 @@ function App() {
   const [locationView, setLocationView] = useState<LocationView | null>(null);
   const [sheetView, setSheetView] = useState<SheetView | null>(null);
   const [notesView, setNotesView] = useState<NotesView | null>(null);
+  // Kept while the DM is on other pages, so that they come back to the
+  // character they were reading.
+  const [chatLogView, setChatLogView] = useState<ChatLogView | null>(null);
   const [expandGen, setExpandGen] = useState<ExpandGen>({ v: 0, expanded: null });
   const [onlineExpandGen, setOnlineExpandGen] = useState<ExpandGen>({ v: 0, expanded: null });
   const [actionError, setActionError] = useState<string | null>(null);
@@ -161,6 +165,11 @@ function App() {
   function navigateTo(page: Page) {
     if (page === PAGES.ONLINE_PLAYERS) setLoading(true);
     setActivePage(page);
+  }
+
+  function openChatLog(view: ChatLogView) {
+    setChatLogView(view);
+    navigateTo(PAGES.CHAT_LOG);
   }
 
   function fetchPlayers(silent = false) {
@@ -612,6 +621,7 @@ function App() {
                     onDescription={player.pcid ? () => setCharacterView({ kind: "description", pcid: player.pcid!, name: player.character_name }) : undefined}
                     onInnerWorld={player.pcid ? () => setCharacterView({ kind: "inner_world", pcid: player.pcid!, name: player.character_name }) : undefined}
                     onNotes={player.pcid ? () => setNotesView({ pcid: player.pcid!, name: player.character_name, cdKey: player.public_cd_key }) : undefined}
+                    onChatLog={player.pcid ? () => openChatLog({ pcid: player.pcid!, name: player.character_name }) : undefined}
                     onLocation={player.pcid ? () => setLocationView({ pcid: player.pcid!, name: player.character_name }) : undefined}
                     onEavesdrop={player.pcid && eavesdrop.available
                       ? () => (eavesdropping.has(player.pcid!) ? eavesdrop.stop : eavesdrop.start)(player.pcid!) : undefined}
@@ -759,6 +769,7 @@ function App() {
                           onView={setCharacterView}
                           onNotes={setNotesView}
                           onSheet={setSheetView}
+                          onChatLog={openChatLog}
                           expandGen={expandGen}
                         />
                       ));
@@ -772,6 +783,7 @@ function App() {
         {isDM && activePage === PAGES.ECONOMY && <EconomyPage authToken={authToken} />}
         {isDM && activePage === PAGES.PROJECTS && <ProjectsPage authToken={authToken} />}
         {isDM && activePage === PAGES.FOOD_MORALE && <FoodMoralePage authToken={authToken} />}
+        {isDM && activePage === PAGES.CHAT_LOG && <ChatLogPage authToken={authToken} view={chatLogView} onPick={setChatLogView} onSheet={setSheetView} />}
         {isDM && activePage === PAGES.EVENTS && <EventsPage authToken={authToken} onSheet={setSheetView} />}
         {isDM && activePage === PAGES.NOTICEBOARDS && <NoticeboardsPage authToken={authToken} onSheet={setSheetView} />}
         {isDM && activePage === PAGES.DEMOGRAPHICS && <DemographicsPage authToken={authToken} />}

@@ -1,4 +1,4 @@
-import { IconSheet, IconScroll, IconGlobe, IconNotepad, IconMapPin, IconEar } from "./Icons";
+import { IconSheet, IconScroll, IconGlobe, IconNotepad, IconMapPin, IconEar, IconChat } from "./Icons";
 import type { InnerWorldState, NoteCounts } from "./types";
 
 // The Sheet, Description, Inner World, and Notes buttons, on the online list
@@ -15,6 +15,9 @@ import type { InnerWorldState, NoteCounts } from "./types";
 // account that this DM has not read: notes they have never opened, or ones
 // added, edited, or deleted since they last did, here or in game -- the two
 // share one record of what each DM has read, as they do for Inner Worlds.
+//
+// Chat Log goes to the page of that name with the character chosen: what they
+// have said in game, and what was said around them.
 //
 // Location is only on the online list: it shows where the character is
 // standing now, and there is nowhere to show for one who is not in the game.
@@ -36,6 +39,7 @@ interface CharacterButtonsProps {
   onDescription?: () => void;
   onInnerWorld?: () => void;
   onNotes?: () => void;
+  onChatLog?: () => void;
   // Absent where the characters listed may not be online (the player search).
   onLocation?: () => void;
   // Likewise, and absent from an API that cannot eavesdrop.
@@ -65,7 +69,7 @@ function notesTitle(name: string, notes: NoteCounts | undefined): string {
   return counts;
 }
 
-function CharacterButtons({ name, innerWorld, notes, withText = false, onSheet, onDescription, onInnerWorld, onNotes, onLocation, onEavesdrop, eavesdropping = false }: CharacterButtonsProps) {
+function CharacterButtons({ name, innerWorld, notes, withText = false, onSheet, onDescription, onInnerWorld, onNotes, onChatLog, onLocation, onEavesdrop, eavesdropping = false }: CharacterButtonsProps) {
   const innerOff = !onInnerWorld || innerWorld === "empty";
   const innerNew = !innerOff && (innerWorld === "unread" || innerWorld === "changed");
   const notesNew = !!onNotes && (notes?.state === "unread" || notes?.state === "changed");
@@ -113,6 +117,16 @@ function CharacterButtons({ name, innerWorld, notes, withText = false, onSheet, 
         <IconNotepad />{withText && " Notes"}
         {withText && notesNew && <span className="sr-only">{notes?.state === "unread" ? " (unread)" : " (changed)"}</span>}
       </button>
+      {onChatLog && (
+        <button
+          className={btn}
+          aria-label={withText ? undefined : "Chat Log"}
+          title="Read what this character has said in game"
+          onClick={(e) => { e.preventDefault(); onChatLog(); }}
+        >
+          <IconChat />{withText && " Chat Log"}
+        </button>
+      )}
       {onLocation && (
         <button
           className={btn}

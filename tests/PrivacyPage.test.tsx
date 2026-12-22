@@ -11,7 +11,7 @@ describe('PrivacyPage', () => {
 
   it('shows the last updated date', () => {
     render(<PrivacyPage onBack={vi.fn()} />)
-    expect(screen.getByText(/july 2026/i)).toBeInTheDocument()
+    expect(screen.getByText(/december 2026/i)).toBeInTheDocument()
   })
 
   it('renders key section headings', () => {
