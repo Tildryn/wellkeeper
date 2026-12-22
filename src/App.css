@@ -1,3 +1,11 @@
+/* The height of the window at least, so the Eavesdropping panel sits at the
+   bottom of it on a short page too. */
+.App {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
 .page-content {
   padding: 24px;
 

@@ -126,6 +126,35 @@ export type CharacterLocation =
       others?: (MapPoint & { name: string, dm: boolean })[];
     };
 
+// A character this DM is eavesdropping on. One who has logged out stays on the
+// list, and is heard again once they are back.
+export interface Eavesdropped {
+  pcid: string;
+  name: string;
+  online: boolean;
+}
+
+// A line overheard. `at` is in Unix seconds, `through` names the characters it
+// was overheard through, comma-separated, and `text` has the game's colour
+// codes in it (nwnColour.ts), which mark its emotes and how far it carried.
+export interface OverheardLine {
+  id: number;
+  at: number;
+  speaker: string;
+  through: string;
+  area: string;
+  how: "talk" | "whisper" | "shout";
+  text: string;
+}
+
+// GET /eavesdrop, and what starting and stopping answer with, without lines.
+// `run` names the server's current run: line ids begin again with each.
+export interface EavesdropState {
+  run: string;
+  listening: Eavesdropped[];
+  lines: OverheardLine[];
+}
+
 export interface BanBase {
   ban_id: number;
   ban_reason: string | null;

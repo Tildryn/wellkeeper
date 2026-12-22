@@ -29,6 +29,8 @@ import ProjectsPage from "./ProjectsPage";
 import FoodMoralePage from "./FoodMoralePage";
 import EventsPage from "./EventsPage";
 import NoticeboardsPage from "./NoticeboardsPage";
+import EavesdropPanel from "./EavesdropPanel";
+import { useEavesdrop } from "./useEavesdrop";
 import { IconRefresh } from "./Icons";
 import { PAGES, PAGE_TITLES, type Page } from "./pages";
 import type { OnlinePlayer, OnlineDM, Ban, BanBase, BanDetails, PlayerData, PlayerSession, CdKey, BanTarget, BanPayload, BanEditFields, ExpandGen, CharacterView, InnerWorldState, LocationView, NotesView, NoteCounts, SheetView } from "./types";
@@ -94,6 +96,11 @@ function App() {
   function setEditActive(active: boolean) { editLockRef.current = active; }
 
   const isDM = useMemo(() => cdKeys.some((k) => k.dm), [cdKeys]);
+
+  // Held here rather than on the Online Players page, so that the DM goes on
+  // hearing whoever they are eavesdropping on whichever page they are on.
+  const eavesdrop = useEavesdrop(authToken, isDM && !useDummyData);
+  const eavesdropping = useMemo(() => new Set(eavesdrop.listening.map((who) => who.pcid)), [eavesdrop.listening]);
 
   useEffect(() => {
     const pageTitle = PAGE_TITLES[activePage];
@@ -606,6 +613,9 @@ function App() {
                     onInnerWorld={player.pcid ? () => setCharacterView({ kind: "inner_world", pcid: player.pcid!, name: player.character_name }) : undefined}
                     onNotes={player.pcid ? () => setNotesView({ pcid: player.pcid!, name: player.character_name, cdKey: player.public_cd_key }) : undefined}
                     onLocation={player.pcid ? () => setLocationView({ pcid: player.pcid!, name: player.character_name }) : undefined}
+                    onEavesdrop={player.pcid && eavesdrop.available
+                      ? () => (eavesdropping.has(player.pcid!) ? eavesdrop.stop : eavesdrop.start)(player.pcid!) : undefined}
+                    eavesdropping={!!player.pcid && eavesdropping.has(player.pcid)}
                     expandGen={onlineExpandGen}
                   />
                 ))}
@@ -786,6 +796,7 @@ function App() {
           />
         )}
       </main>
+      {isDM && <EavesdropPanel eavesdrop={eavesdrop} />}
       {banTarget && (
         <BanModal
           target={banTarget}

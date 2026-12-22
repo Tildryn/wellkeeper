@@ -309,6 +309,14 @@
   animation: player-action-glow 2.4s ease-in-out infinite;
 }
 
+/* Eavesdrop while it is on: lit like the glow above, but steady, since it
+   says what is so rather than asking to be looked at. */
+.player-card__action-btn--on {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+
 @keyframes player-action-glow {
   0%, 100% { box-shadow: 0 0 0 0 rgba(212, 168, 67, 0); }
   50%      { box-shadow: 0 0 8px 1px rgba(212, 168, 67, 0.45); }

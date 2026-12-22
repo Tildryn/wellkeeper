@@ -61,6 +61,11 @@ export const handlers = [
 
   http.get(`${API}/online_dms`, () => HttpResponse.json([])),
 
+  // A server from before eavesdropping, which leaves its button out.
+  http.get(`${API}/eavesdrop`, () =>
+    new HttpResponse(null, { status: 404 })
+  ),
+
   http.get(`${API}/active_bans`, () =>
     HttpResponse.json([])
   ),

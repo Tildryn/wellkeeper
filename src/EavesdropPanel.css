@@ -1,0 +1,169 @@
+/* What a DM is overhearing, along the bottom of the window. Sticky rather
+   than fixed, so it has room of its own at the end of the page and the last
+   row of a list can always be scrolled clear of it. */
+
+.eavesdrop {
+  position: sticky;
+  bottom: 0;
+  z-index: 9;
+  margin-top: auto;
+  background: var(--bg);
+  border-top: 1px solid var(--accent-border);
+  box-shadow: 0 -8px 16px rgba(0, 0, 0, 0.35);
+  text-align: left;
+  font-size: 13px;
+}
+
+.eavesdrop__head {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 24px;
+
+  @media (max-width: 600px) {
+    flex-wrap: wrap;
+    padding: 8px 12px;
+  }
+}
+
+.eavesdrop__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.eavesdrop__listening {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  @media (max-width: 600px) {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
+
+.eavesdrop__who {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-bg);
+  color: var(--text-h);
+  border-radius: 999px;
+  padding: 1px 4px 1px 10px;
+  font-size: 12px;
+}
+
+.eavesdrop__who--offline {
+  border-color: var(--border);
+  background: none;
+  color: var(--text);
+}
+
+.eavesdrop__stop {
+  display: inline-flex;
+  background: none;
+  border: none;
+  border-radius: 999px;
+  padding: 3px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.eavesdrop__stop:hover {
+  background: rgba(192, 50, 58, 0.28);
+  color: var(--text-h);
+}
+
+.eavesdrop__unread {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.eavesdrop__controls {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.eavesdrop__log {
+  height: min(32vh, 320px);
+  overflow-y: auto;
+  padding: 0 24px 10px;
+  overflow-wrap: anywhere;
+
+  @media (max-width: 600px) {
+    padding: 0 12px 8px;
+  }
+}
+
+.eavesdrop__log[hidden] {
+  display: none;
+}
+
+.eavesdrop__through {
+  margin: 8px 0 2px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text);
+}
+
+.eavesdrop__through:first-child {
+  margin-top: 0;
+}
+
+.eavesdrop__line {
+  display: flex;
+  gap: 10px;
+  line-height: 1.5;
+  color: var(--text-h);
+}
+
+.eavesdrop__time {
+  flex-shrink: 0;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.eavesdrop__speaker {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.eavesdrop__how {
+  color: var(--text);
+}
+
+.eavesdrop__muted {
+  color: var(--text);
+  font-style: italic;
+}
+
+.eavesdrop__error,
+.eavesdrop__note {
+  padding: 0 24px 8px;
+  color: var(--danger);
+
+  @media (max-width: 600px) {
+    padding: 0 12px 8px;
+  }
+}
+
+.eavesdrop__note {
+  color: var(--accent);
+}

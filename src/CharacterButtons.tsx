@@ -1,4 +1,4 @@
-import { IconSheet, IconScroll, IconGlobe, IconNotepad, IconMapPin } from "./Icons";
+import { IconSheet, IconScroll, IconGlobe, IconNotepad, IconMapPin, IconEar } from "./Icons";
 import type { InnerWorldState, NoteCounts } from "./types";
 
 // The Sheet, Description, Inner World, and Notes buttons, on the online list
@@ -18,6 +18,11 @@ import type { InnerWorldState, NoteCounts } from "./types";
 //
 // Location is only on the online list: it shows where the character is
 // standing now, and there is nowhere to show for one who is not in the game.
+//
+// So is Eavesdrop, which works as the ear button on the in-game Player List
+// does: a click starts eavesdropping on the character and another stops, and
+// it stays lit in between. What is overheard goes to the panel at the bottom
+// of the page (EavesdropPanel).
 
 interface CharacterButtonsProps {
   name: string;
@@ -33,6 +38,9 @@ interface CharacterButtonsProps {
   onNotes?: () => void;
   // Absent where the characters listed may not be online (the player search).
   onLocation?: () => void;
+  // Likewise, and absent from an API that cannot eavesdrop.
+  onEavesdrop?: () => void;
+  eavesdropping?: boolean;
 }
 
 function innerWorldTitle(name: string, state: InnerWorldState | undefined): string {
@@ -57,7 +65,7 @@ function notesTitle(name: string, notes: NoteCounts | undefined): string {
   return counts;
 }
 
-function CharacterButtons({ name, innerWorld, notes, withText = false, onSheet, onDescription, onInnerWorld, onNotes, onLocation }: CharacterButtonsProps) {
+function CharacterButtons({ name, innerWorld, notes, withText = false, onSheet, onDescription, onInnerWorld, onNotes, onLocation, onEavesdrop, eavesdropping = false }: CharacterButtonsProps) {
   const innerOff = !onInnerWorld || innerWorld === "empty";
   const innerNew = !innerOff && (innerWorld === "unread" || innerWorld === "changed");
   const notesNew = !!onNotes && (notes?.state === "unread" || notes?.state === "changed");
@@ -113,6 +121,19 @@ function CharacterButtons({ name, innerWorld, notes, withText = false, onSheet, 
           onClick={(e) => { e.preventDefault(); onLocation(); }}
         >
           <IconMapPin />{withText && " Location"}
+        </button>
+      )}
+      {onEavesdrop && (
+        <button
+          className={`${btn}${eavesdropping ? " player-card__action-btn--on" : ""}`}
+          aria-label={withText ? undefined : "Eavesdrop"}
+          aria-pressed={eavesdropping}
+          title={eavesdropping
+            ? `Stop eavesdropping on ${name || "this character"}`
+            : `Eavesdrop on ${name || "this character"}: hear everything said within their earshot, from here`}
+          onClick={(e) => { e.preventDefault(); onEavesdrop(); }}
+        >
+          <IconEar />{withText && " Eavesdrop"}
         </button>
       )}
     </>
