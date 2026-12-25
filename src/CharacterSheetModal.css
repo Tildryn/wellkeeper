@@ -21,6 +21,11 @@
   color: var(--text-muted);
 }
 
+/* A span, which would not take the margin. */
+.char-sheet__facts {
+  display: block;
+}
+
 .char-sheet__badge--saved {
   border-color: var(--border);
   background: var(--code-bg);

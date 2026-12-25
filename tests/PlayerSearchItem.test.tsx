@@ -58,6 +58,13 @@ describe('PlayerSearchItem', () => {
     expect(screen.getByText('Gandalf')).toBeInTheDocument()
   })
 
+  it('says how many times each character has Intruded, unless the API does not', () => {
+    const character = (pcid: string, intrusions?: number) => ({ pcid, character_name: pcid, inner_world: 'empty' as const, intrusions })
+    const { container } = render(<PlayerSearchItem {...defaultProps} characters={[character('keen', 12), character('never', 0), character('unknown')]} />)
+    const shown = [...container.querySelectorAll('.search-card__char-name')].map(e => e.querySelector('.search-card__facts')?.textContent)
+    expect(shown).toEqual(['12 Intrusions', '0 Intrusions', undefined])
+  })
+
   it('shows the Ban button for an unbanned player', () => {
     render(<PlayerSearchItem {...defaultProps} isBanned={false} />)
     expect(screen.getByRole('button', { name: /^ban$/i })).toBeInTheDocument()

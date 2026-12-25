@@ -77,6 +77,12 @@ const view = { pcid: 'pc-aldric', name: 'Aldric' }
 const open = () => render(<CharacterSheetModal view={view} authToken="t" onClose={vi.fn()} />)
 
 describe('CharacterSheetModal', () => {
+  it('says how many times the character has Intruded', async () => {
+    mockSheet({ ...SAVED, intrusions: 3 })
+    open()
+    expect(await screen.findByText('3 Intrusions')).toBeInTheDocument()
+  })
+
   it('shows a live sheet: classes, abilities, and combat with breakdowns', async () => {
     mockSheet(LIVE)
     open()

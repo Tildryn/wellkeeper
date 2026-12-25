@@ -27,6 +27,16 @@ describe('PlayerListItem', () => {
     expect(screen.getByText('PLAYER-KEY-1')).toBeInTheDocument()
   })
 
+  it('shows how many times the character has Intruded', () => {
+    const { rerender, container } = render(<PlayerListItem {...defaultProps} intrusions={12} />)
+    expect(screen.getByText('12 Intrusions')).toHaveAttribute('title', expect.stringMatching(/Intruded on a Scar/))
+    expect(container.querySelector('.player-card__facts')).toHaveTextContent(/^12 Intrusions$/)
+    rerender(<PlayerListItem {...defaultProps} intrusions={1} />)
+    expect(container.querySelector('.player-card__facts')).toHaveTextContent(/^1 Intrusion$/)
+    rerender(<PlayerListItem {...defaultProps} intrusions={0} />)
+    expect(screen.getByText('0 Intrusions')).toBeInTheDocument()
+  })
+
   it('shows the expand toggle button', () => {
     render(<PlayerListItem {...defaultProps} />)
     expect(screen.getByRole('button', { name: /show details/i })).toBeInTheDocument()

@@ -31,6 +31,8 @@ export interface OnlinePlayer {
   logged_on_at: string;
   inner_world?: InnerWorldState;
   notes?: NoteCounts;
+  // How many times it has Intruded. Absent from an older API.
+  intrusions?: number;
 }
 
 // A DM logged in to the game. `character_name` is the DM avatar's name.
@@ -46,6 +48,8 @@ export interface Character {
   character_name: string;
   inner_world: InnerWorldState;
   notes?: NoteCounts;
+  // How many times it has Intruded. Absent from an older API.
+  intrusions?: number;
 }
 
 // One DM note, written here or in game from the DM Player List. `updated` is
@@ -347,6 +351,8 @@ export interface SheetLevel {
 export interface CharacterSheet {
   source: "live" | "saved";
   saved_at: string | null;
+  // How many times they have Intruded. Absent from an older API.
+  intrusions?: number;
   game_error: string | null;
   name: string;
   race: string;

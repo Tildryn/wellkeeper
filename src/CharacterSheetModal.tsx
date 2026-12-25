@@ -4,6 +4,7 @@ import "./CharacterTextModal.css";
 import "./CharacterSheetModal.css";
 import NwnText from "./NwnText";
 import { hasWords, plainText } from "./nwnColour";
+import CharacterFacts from "./CharacterFacts";
 import type { CharacterSheet, SheetCombat, SheetSkill, SheetLevel, SheetValue, SheetView, DamageCell } from "./types";
 
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
@@ -112,6 +113,7 @@ function CharacterSheetModal({ view, authToken, onClose }: CharacterSheetModalPr
             <h2 className="ban-modal__title" id="char-sheet-title">Character Sheet</h2>
             <p className="ban-modal__target char-text-modal__name">{name}</p>
             {identity && <p className="char-sheet__identity">{identity}</p>}
+            {sheet && <CharacterFacts className="char-sheet__identity char-sheet__facts" intrusions={sheet.intrusions} />}
           </div>
           {sheet?.source === "live" && <span className="char-text-modal__badge">Online Now</span>}
           {sheet?.source === "saved" && (
