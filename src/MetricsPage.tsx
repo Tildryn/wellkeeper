@@ -770,7 +770,7 @@ const ENDINGS: Record<string, { label: string; side: Side; note: string }> = {
   forfeited: { label: "Fled", side: "defenders", note: "Its player stepped out of it, which pays the defenders as a kill" },
   completed: { label: "Party Completed the Scar", side: "defenders", note: "The boss died with the Intruder still inside" },
   expired:   { label: "Time Ran Out", side: "neither", note: "It was sent home when the Scar's 5 minutes for Intruders were up" },
-  idle:      { label: "Found No Fight", side: "neither", note: "It was sent home for going 3 minutes without a fight" },
+  idle:      { label: "Found No Fight", side: "neither", note: "It was sent home for going 5 minutes without a fight" },
   recalled:  { label: "Recalled", side: "neither", note: "Its player's own body came under attack" },
   unknown:   { label: "Unknown", side: "neither", note: "It ended some way the game did not name" },
   cut:       { label: "Cut Short", side: "neither", note: "It never ended: the server restarted first" },
