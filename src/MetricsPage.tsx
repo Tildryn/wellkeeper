@@ -760,8 +760,8 @@ const heldFor = (s: number) =>
 // Whose win an ending is. An Intruder is there to put the party down or drive
 // it out of the Scar; it loses by being put down, by its player stepping out
 // (which pays the defenders as a kill), or by the party finishing the Scar
-// around it. Running out of the game's 5 minutes, a recall, and an ending
-// nobody recorded decide nothing.
+// around it. Running out of the game's 5 minutes, going too long without a
+// fight, a recall, and an ending nobody recorded decide nothing.
 type Side = "intruder" | "defenders" | "neither";
 const ENDINGS: Record<string, { label: string; side: Side; note: string }> = {
   defeated:  { label: "Wiped the Party", side: "intruder", note: "Every defender fell: died, or respawned since it landed" },
@@ -770,6 +770,7 @@ const ENDINGS: Record<string, { label: string; side: Side; note: string }> = {
   forfeited: { label: "Fled", side: "defenders", note: "Its player stepped out of it, which pays the defenders as a kill" },
   completed: { label: "Party Completed the Scar", side: "defenders", note: "The boss died with the Intruder still inside" },
   expired:   { label: "Time Ran Out", side: "neither", note: "It was sent home when the Scar's 5 minutes for Intruders were up" },
+  idle:      { label: "Found No Fight", side: "neither", note: "It was sent home for going 3 minutes without a fight" },
   recalled:  { label: "Recalled", side: "neither", note: "Its player's own body came under attack" },
   unknown:   { label: "Unknown", side: "neither", note: "It ended some way the game did not name" },
   cut:       { label: "Cut Short", side: "neither", note: "It never ended: the server restarted first" },
@@ -1205,9 +1206,10 @@ function InvasionsSection({ data, rows, narrowed, choices, switches, minLevel, m
                   </>} />
               ))}
             </div>
-            {(count("expired") > 0 || count("cut") > 0 || count("unknown") > 0) && (
+            {(count("expired") > 0 || count("idle") > 0 || count("cut") > 0 || count("unknown") > 0) && (
               <p className="demo-note">
-                An intrusion that ran out of time, was cut short, or is unknown counts toward neither side's wins.
+                An intrusion that ran out of time, found no fight, was cut short, or is unknown counts toward neither
+                side's wins.
               </p>
             )}
           </div>

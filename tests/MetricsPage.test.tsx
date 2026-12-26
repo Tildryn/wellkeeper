@@ -310,6 +310,17 @@ describe('MetricsPage', () => {
       .toEqual(['Wiped the Party 1', 'Drove the Party Out 1', 'Killed 1', 'Fled 1', 'Time Ran Out 1', 'Cut Short 1'])
   })
 
+  it('counts an Intruder sent home for not fighting as nobody\'s win', async () => {
+    const idled = { ...INVADED, landed: NOW - 900, ended: NOW - 720, outcome: 'idle', hp_left: 150, defenders: 2,
+      defender_levels: [8, 8], intruder: 'pw_cr_invader3' }
+    mockMetrics([], METRICS, LETTERS, { ...INVASIONS, invasions: [...INVASIONS.invasions, idled] })
+    await renderPage()
+    await screen.findByRole('region', { name: 'Intrusions' })
+    expect(within(stat('Intruder Win Rate')).getByText('2 won, 2 lost, 2 undecided')).toBeInTheDocument()
+    expect(cardBars('How Intrusions End'))
+      .toEqual(['Wiped the Party 1', 'Drove the Party Out 1', 'Killed 1', 'Fled 1', 'Found No Fight 1', 'Cut Short 1'])
+  })
+
   it('breaks the Intruder win rate down by party size, Intruders, or Scar', async () => {
     mockMetrics()
     await renderPage()
