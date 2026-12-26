@@ -21,6 +21,10 @@ export interface NoteCounts {
   state?: NotesState;
 }
 
+// When a character was created: the moment, for one made since the game began
+// to record it, and otherwise only a date (YYYY-MM-DD) it was made before.
+export type Created = { at: string } | { before: string };
+
 export interface OnlinePlayer {
   // Optional only because the dummy data has neither.
   pcid?: string;
@@ -31,6 +35,8 @@ export interface OnlinePlayer {
   logged_on_at: string;
   inner_world?: InnerWorldState;
   notes?: NoteCounts;
+  // Absent when it is not known, or from an older API.
+  created?: Created;
   // How many times it has Intruded. Absent from an older API.
   intrusions?: number;
 }
@@ -48,6 +54,8 @@ export interface Character {
   character_name: string;
   inner_world: InnerWorldState;
   notes?: NoteCounts;
+  // Absent when it is not known, or from an older API.
+  created?: Created;
   // How many times it has Intruded. Absent from an older API.
   intrusions?: number;
 }
@@ -351,6 +359,8 @@ export interface SheetLevel {
 export interface CharacterSheet {
   source: "live" | "saved";
   saved_at: string | null;
+  // Null when it is not known, and absent from an older API.
+  created?: Created | null;
   // How many times they have Intruded. Absent from an older API.
   intrusions?: number;
   game_error: string | null;

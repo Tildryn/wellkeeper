@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import PlayerSearchItem from '@/PlayerSearchItem'
-import type { Ban } from '@/types'
+import type { Ban, Created } from '@/types'
 
 const mockBan: Ban = {
   ban_id: 99,
@@ -56,6 +56,19 @@ describe('PlayerSearchItem', () => {
   it('renders the character name', () => {
     render(<PlayerSearchItem {...defaultProps} />)
     expect(screen.getByText('Gandalf')).toBeInTheDocument()
+  })
+
+  it('says when each character was created, where it is known', () => {
+    const yesterday = new Date(Date.now() - 30 * 3_600_000).toISOString()
+    const character = (pcid: string, created?: Created) => ({ pcid, character_name: pcid, inner_world: 'empty' as const, created })
+    const { container } = render(<PlayerSearchItem {...defaultProps} characters={[
+      character('new', { at: yesterday }), character('old', { before: '2026-09-28' }), character('unknown'),
+    ]} />)
+    const shown = [...container.querySelectorAll('.search-card__char-name')].map(e => e.querySelector('.search-card__facts')?.textContent)
+    expect(shown[0]).toMatch(/^Created .+ \(1 day old\)$/)
+    expect(shown[1]).toMatch(/^Created before .+$/)
+    expect(shown).toHaveLength(3)
+    expect(shown[2]).toBeUndefined()
   })
 
   it('says how many times each character has Intruded, unless the API does not', () => {

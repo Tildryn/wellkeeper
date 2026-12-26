@@ -3,7 +3,8 @@ import "./PlayerListItem.css";
 import "./BannedPlayerItem.css";
 import CharacterButtons from "./CharacterButtons";
 import CharacterFacts from "./CharacterFacts";
-import type { ExpandGen, InnerWorldState, NoteCounts } from "./types";
+import { ageLine } from "./characterAge";
+import type { Created, ExpandGen, InnerWorldState, NoteCounts } from "./types";
 
 interface BootSpinnerProps {
   visible: boolean;
@@ -30,6 +31,7 @@ interface PlayerListItemProps {
   logged_on_at: string;
   inner_world?: InnerWorldState;
   notes?: NoteCounts;
+  created?: Created;
   intrusions?: number;
   onBan: () => void;
   onUnban: () => void;
@@ -45,7 +47,7 @@ interface PlayerListItemProps {
   expandGen: ExpandGen | null;
 }
 
-function PlayerListItem({ online_player_name, character_name, public_cd_key, ip_address, logged_on_at, inner_world, notes, intrusions, onBan, onUnban, onSheet, onDescription, onInnerWorld, onNotes, onChatLog, onLocation, onEavesdrop, eavesdropping, isBanned, expandGen }: PlayerListItemProps) {
+function PlayerListItem({ online_player_name, character_name, public_cd_key, ip_address, logged_on_at, inner_world, notes, created, intrusions, onBan, onUnban, onSheet, onDescription, onInnerWorld, onNotes, onChatLog, onLocation, onEavesdrop, eavesdropping, isBanned, expandGen }: PlayerListItemProps) {
   const [confirming, setConfirming] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const confirmYesRef = useRef<HTMLButtonElement | null>(null);
@@ -68,7 +70,7 @@ function PlayerListItem({ online_player_name, character_name, public_cd_key, ip_
         <span className="player-card__username">{online_player_name}</span>
         <span className="player-card__character">
           {character_name}
-          <CharacterFacts className="player-card__facts" intrusions={intrusions} />
+          <CharacterFacts className="player-card__facts" created={created} createdText={ageLine} intrusions={intrusions} />
         </span>
         <button
           className="player-card__expand-toggle"

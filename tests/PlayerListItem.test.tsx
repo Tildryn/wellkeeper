@@ -27,10 +27,17 @@ describe('PlayerListItem', () => {
     expect(screen.getByText('PLAYER-KEY-1')).toBeInTheDocument()
   })
 
-  it('shows how many times the character has Intruded', () => {
-    const { rerender, container } = render(<PlayerListItem {...defaultProps} intrusions={12} />)
+  it('shows the character\'s age, with the date in its tooltip', () => {
+    const { rerender, container } = render(<PlayerListItem {...defaultProps} created={{ at: new Date(Date.now() - 73 * 3_600_000).toISOString() }} />)
+    expect(screen.getByText('3 days old')).toHaveAttribute('title', expect.stringMatching(/^Created /))
+    rerender(<PlayerListItem {...defaultProps} />)
+    expect(container.querySelector('.player-card__facts')).toBeNull()
+  })
+
+  it('shows how many times the character has Intruded, beside its age', () => {
+    const { rerender, container } = render(<PlayerListItem {...defaultProps} created={{ before: '2026-09-28' }} intrusions={12} />)
     expect(screen.getByText('12 Intrusions')).toHaveAttribute('title', expect.stringMatching(/Intruded on a Scar/))
-    expect(container.querySelector('.player-card__facts')).toHaveTextContent(/^12 Intrusions$/)
+    expect(container.querySelector('.player-card__facts')).toHaveTextContent(/ old · 12 Intrusions$/)
     rerender(<PlayerListItem {...defaultProps} intrusions={1} />)
     expect(container.querySelector('.player-card__facts')).toHaveTextContent(/^1 Intrusion$/)
     rerender(<PlayerListItem {...defaultProps} intrusions={0} />)

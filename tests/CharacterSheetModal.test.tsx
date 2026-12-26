@@ -77,8 +77,20 @@ const view = { pcid: 'pc-aldric', name: 'Aldric' }
 const open = () => render(<CharacterSheetModal view={view} authToken="t" onClose={vi.fn()} />)
 
 describe('CharacterSheetModal', () => {
+  it('says when the character was created, where it is known', async () => {
+    mockSheet({ ...SAVED, created: { before: '2026-09-28' } })
+    const { unmount } = open()
+    expect(await screen.findByText(/^Created before /)).toBeInTheDocument()
+    unmount()
+
+    mockSheet({ ...SAVED, created: null })
+    open()
+    expect(await screen.findByText('Aldric Vane')).toBeInTheDocument()
+    expect(screen.queryByText(/^Created/)).not.toBeInTheDocument()
+  })
+
   it('says how many times the character has Intruded', async () => {
-    mockSheet({ ...SAVED, intrusions: 3 })
+    mockSheet({ ...SAVED, created: null, intrusions: 3 })
     open()
     expect(await screen.findByText('3 Intrusions')).toBeInTheDocument()
   })

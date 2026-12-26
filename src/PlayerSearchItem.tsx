@@ -5,6 +5,7 @@ import "./BannedPlayerItem.css";
 import CharacterButtons from "./CharacterButtons";
 import BannedPlayerItem from "./BannedPlayerItem";
 import CharacterFacts from "./CharacterFacts";
+import { createdLine } from "./characterAge";
 import type { Character, Ban, PlayerSession, BanEditFields, ExpandGen, CharacterView, ChatLogView, NotesView, SheetView } from "./types";
 
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -39,11 +40,11 @@ function CharacterList({ characters, cdKey, onView, onNotes, onSheet, onChatLog 
   if (!characters || characters.length === 0) return <span className="search-card__empty">—</span>;
   return (
     <div className="search-card__character-list">
-      {characters.map(({ pcid, character_name, inner_world, notes, intrusions }) => (
+      {characters.map(({ pcid, character_name, inner_world, notes, created, intrusions }) => (
         <div key={pcid} className="search-card__character">
           <span className="search-card__char-name">
             {character_name || "Unknown"}
-            <CharacterFacts className="search-card__facts" intrusions={intrusions} />
+            <CharacterFacts className="search-card__facts" created={created} createdText={createdLine} intrusions={intrusions} />
           </span>
           <code className="search-card__pcid">{pcid}</code>
           <div className="search-card__char-actions">
