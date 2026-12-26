@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import Navbar from '@/Navbar'
-import { PAGES } from '@/pages'
+import { PAGES, PAGE_TITLES } from '@/pages'
 
 const defaultProps = {
   activePage: PAGES.ONLINE_PLAYERS,
@@ -40,6 +40,90 @@ describe('Navbar', () => {
     expect(screen.queryByRole('button', { name: /online players/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /all players/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^bans$/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'DM Tools' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Data' })).not.toBeInTheDocument()
+  })
+
+  it('offers every page to a DM, on the bar or in a menu', async () => {
+    const user = userEvent.setup()
+    render(<Navbar {...defaultProps} />)
+    const shown = new Set<string>()
+    const collect = () => screen.getAllByRole('button').forEach((b) => shown.add(b.getAttribute('aria-label') ?? b.textContent!.trim()))
+    collect()
+    for (const label of ['DM Tools', 'Data']) {
+      await user.click(screen.getByRole('button', { name: label }))
+      collect()
+    }
+    for (const title of Object.values(PAGE_TITLES)) expect(shown).toContain(title)
+  })
+
+  it('keeps a menu shut until its button is clicked, and shuts it on a second click', async () => {
+    const user = userEvent.setup()
+    render(<Navbar {...defaultProps} />)
+    const toggle = screen.getByRole('button', { name: 'DM Tools' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('button', { name: 'Events' })).not.toBeInTheDocument()
+
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(within(screen.getByRole('list', { name: 'DM Tools' })).getByRole('button', { name: 'Events' })).toBeInTheDocument()
+
+    await user.click(toggle)
+    expect(screen.queryByRole('button', { name: 'Events' })).not.toBeInTheDocument()
+  })
+
+  it('goes to a page picked from a menu, shuts it, and leaves focus on its button', async () => {
+    const onNavigate = vi.fn()
+    const user = userEvent.setup()
+    render(<Navbar {...defaultProps} onNavigate={onNavigate} />)
+    await user.click(screen.getByRole('button', { name: 'Data' }))
+    await user.click(screen.getByRole('button', { name: 'Economy' }))
+    expect(onNavigate).toHaveBeenCalledExactlyOnceWith(PAGES.ECONOMY)
+    expect(screen.queryByRole('list', { name: 'Data' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Data' })).toHaveFocus()
+  })
+
+  it('shuts an open menu when the other is opened, on a click elsewhere, and when focus moves on', async () => {
+    const user = userEvent.setup()
+    render(<><Navbar {...defaultProps} /><p>Elsewhere</p></>)
+    await user.click(screen.getByRole('button', { name: 'DM Tools' }))
+    await user.click(screen.getByRole('button', { name: 'Data' }))
+    expect(screen.queryByRole('list', { name: 'DM Tools' })).not.toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Data' })).toBeInTheDocument()
+
+    await user.click(screen.getByText('Elsewhere'))
+    expect(screen.queryByRole('list', { name: 'Data' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Data' }))
+    for (let i = 0; i < 4; i++) await user.tab()
+    expect(screen.getByRole('button', { name: 'Rune Index' })).toHaveFocus()
+    await user.tab()
+    expect(screen.queryByRole('list', { name: 'Data' })).not.toBeInTheDocument()
+  })
+
+  it('shuts a menu on Escape without the page seeing the key', async () => {
+    const onKey = vi.fn()
+    window.addEventListener('keydown', onKey)
+    const user = userEvent.setup()
+    render(<Navbar {...defaultProps} />)
+    await user.click(screen.getByRole('button', { name: 'Data' }))
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('list', { name: 'Data' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Data' })).toHaveFocus()
+    expect(onKey).not.toHaveBeenCalled()
+
+    await user.keyboard('{Escape}')
+    expect(onKey).toHaveBeenCalledOnce()
+    window.removeEventListener('keydown', onKey)
+  })
+
+  it('lights the menu that holds the active page, and marks the page inside it', async () => {
+    const user = userEvent.setup()
+    render(<Navbar {...defaultProps} activePage={PAGES.METRICS} />)
+    expect(screen.getByRole('button', { name: 'Data' })).toHaveClass('navbar__link--active')
+    expect(screen.getByRole('button', { name: 'DM Tools' })).not.toHaveClass('navbar__link--active')
+    await user.click(screen.getByRole('button', { name: 'Data' }))
+    expect(screen.getByRole('button', { name: 'Metrics' })).toHaveAttribute('aria-current', 'page')
   })
 
   it('marks the active page button with aria-current="page"', () => {
