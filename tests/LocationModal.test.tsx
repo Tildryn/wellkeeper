@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, waitFor, fireEvent } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import LocationModal from '@/LocationModal'
@@ -14,21 +14,36 @@ const SCAR3 = { id: 'f1', resref: 'pw_ar_scar',   name: 'Scar: Mine',      tag: 
 const HERE = { online: true, name: 'Ada', dead: false, driving: null, area: TOWN, x: 100, y: 75, z: 0, facing: 90,
   others: [{ name: 'Brom', dm: false, x: 50, y: 30 }] }
 
+const ADA   = { pcid: 'pc-1', name: 'Ada',  dm: false, driving: null, x: 100, y: 75 }
+const BROM  = { pcid: 'pc-2', name: 'Brom', dm: false, driving: null, x: 50,  y: 30 }
+const WREN  = { pcid: '',     name: 'Wren', dm: true,  driving: null, x: 150, y: 30 }
+const GUARD = { id: 'c1', resref: 'pw_cr_guard', name: 'Town Guard',      possessed: false, x: 20,  y: 75 }
+const SMITH = { id: 'c2', resref: 'pw_cr_smith', name: 'Hild the Smith', possessed: false, x: 110, y: 75 }
+
 // What each test's server has been asked, in order.
 let mapsAsked: { file: string, auth: string | null }[]
 let teleports: unknown[]
+let peopleAsked: string[]
 
-function mockGame({ location = HERE as unknown, teleport = { ok: true, walkable: true } as unknown, teleportStatus = 200 } = {}) {
+function mockGame({ location = HERE as unknown, teleport = { ok: true, walkable: true } as unknown, teleportStatus = 200,
+  people = { '2': { pcs: [ADA, BROM, WREN], npcs: [GUARD, SMITH] } } as Record<string, { pcs: object[], npcs: object[] }> } = {}) {
   server.use(
     http.get(`${API}/characters/:pcid/location`, () => HttpResponse.json(location as object)),
     http.get(`${API}/areas`, () => HttpResponse.json({ areas: [TOWN, LAKE, SCAR3] })),
     http.get(`${API}/maps/:file`, ({ params, request }) => {
       mapsAsked.push({ file: params.file as string, auth: request.headers.get('authorization') })
-      return new HttpResponse(new Blob(['img']), { headers: { 'Content-Type': 'image/webp' } })
+      return new HttpResponse('img', { headers: { 'Content-Type': 'image/webp' } })
     }),
     http.post(`${API}/characters/:pcid/teleport`, async ({ request }) => {
       teleports.push(await request.json())
       return HttpResponse.json(teleport as object, { status: teleportStatus })
+    }),
+    // As the server does, with the NPCs only when they are asked for.
+    http.get(`${API}/areas/:id/people`, ({ params, request }) => {
+      const query = new URL(request.url).searchParams
+      peopleAsked.push(`${params.id} ${query.get('resref')} ${query.get('npcs')}`)
+      const here = people[params.id as string] ?? { pcs: [], npcs: [] }
+      return HttpResponse.json(query.get('npcs') === '1' ? here : { ...here, npcs: [] })
     }),
   )
 }
@@ -38,9 +53,15 @@ const open = (onClose = vi.fn()) =>
 
 const map = () => screen.getByRole('application')
 
+// Someone's dot on the map, by the name it holds.
+const dot = (name: string) => within(map()).getByText(name).parentElement!
+const isOnMap = (name: string) => within(map()).queryByText(name) !== null
+
 beforeEach(() => {
   mapsAsked = []
   teleports = []
+  peopleAsked = []
+  localStorage.clear()
   // jsdom has neither: an object URL per map, and a map 200 by 150 on screen,
   // so that the town's 200m by 150m come out at a metre a pixel.
   let n = 0
@@ -62,7 +83,7 @@ describe('LocationModal', () => {
     const pin = screen.getByAltText('Ada is here')
     expect(pin).toHaveStyle({ left: '50%', top: '50%' })
     // 50m east and 30m north of the south-west corner: y is from the bottom.
-    expect(screen.getByTitle('Brom')).toHaveStyle({ left: '25%', top: '80%' })
+    expect(dot('Brom')).toHaveStyle({ left: '25%', top: '80%' })
 
     await waitFor(() => expect(mapsAsked).toEqual([{ file: 'pw_ar_town.webp', auth: 'Bearer t' }]))
   })
@@ -243,5 +264,244 @@ describe('LocationModal', () => {
     await user.keyboard('{Escape}')
     await user.click(screen.getByRole('button', { name: 'Close' }))
     expect(onClose).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('who is on the map', () => {
+  const chip = (name: RegExp) => screen.getByRole('button', { name })
+
+  it('has the other players and DMs on it, and the NPCs once they are asked for', async () => {
+    mockGame()
+    const user = userEvent.setup()
+    open()
+
+    expect(await screen.findByRole('button', { name: 'Players 1' })).toHaveAttribute('aria-pressed', 'true')
+    await screen.findByRole('button', { name: 'DMs 1' })
+    expect(dot('Wren')).toHaveClass('location-dot--dm')
+    // The character has their pin, and no dot as well.
+    expect(isOnMap('Ada')).toBe(false)
+
+    expect(chip(/^NPCs/)).toHaveAttribute('aria-pressed', 'false')
+    expect(isOnMap('Town Guard')).toBe(false)
+    expect(peopleAsked).toEqual(['2 pw_ar_town null'])
+
+    await user.click(chip(/^NPCs/))
+    expect(await screen.findByRole('button', { name: 'NPCs 2' })).toHaveAttribute('aria-pressed', 'true')
+    expect(dot('Town Guard')).toHaveStyle({ left: '10%', top: '50%' })
+    expect(peopleAsked).toEqual(['2 pw_ar_town null', '2 pw_ar_town 1'])
+  })
+
+  it('leaves out whichever are switched off, and remembers it', async () => {
+    mockGame()
+    const user = userEvent.setup()
+    const { unmount } = open()
+    await screen.findByRole('button', { name: 'DMs 1' })
+
+    await user.click(chip(/^Players/))
+    await user.click(chip(/^NPCs/))
+    await screen.findByRole('button', { name: 'NPCs 2' })
+    expect(isOnMap('Brom')).toBe(false)
+    expect(isOnMap('Wren')).toBe(true)
+    unmount()
+
+    open()
+    await screen.findByRole('button', { name: 'NPCs 2' })
+    expect(isOnMap('Brom')).toBe(false)
+  })
+
+  it('shows who is in another area too', async () => {
+    mockGame({ people: { a7: { pcs: [{ ...BROM, driving: 'Shadow Intruder' }], npcs: [] } } })
+    const user = userEvent.setup()
+    open()
+    await screen.findByAltText('Ada is here')
+
+    await user.type(screen.getByRole('combobox', { name: 'Show Another Area' }), 'west')
+    await screen.findByRole('option')
+    await user.keyboard('{Enter}')
+
+    await waitFor(() => expect(isOnMap('Brom, possessing Shadow Intruder')).toBe(true))
+    expect(peopleAsked).toContain('a7 pw_ar_lake null')
+  })
+
+  it('goes by the character\'s own answer with a server too old to say, and offers no NPCs', async () => {
+    mockGame()
+    server.use(http.get(`${API}/areas/:id/people`, () => new HttpResponse('Cannot GET', { status: 404 })))
+    open()
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^NPCs/ })).not.toBeInTheDocument())
+    expect(isOnMap('Brom')).toBe(true)
+  })
+
+  it('says why the NPCs cannot be had', async () => {
+    mockGame()
+    server.use(http.get(`${API}/areas/:id/people`, () =>
+      HttpResponse.json({ error: 'The game is running a module without the NPCs script yet.' }, { status: 503 })))
+    const user = userEvent.setup()
+    open()
+    await screen.findByAltText('Ada is here')
+
+    await user.click(chip(/^NPCs/))
+    await user.click(screen.getByRole('combobox', { name: 'Speak Through an NPC' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('without the NPCs script yet')
+    expect(isOnMap('Brom')).toBe(true)
+  })
+})
+
+describe('speaking through an NPC', () => {
+  const RUN = 'run-1'
+  const line = (id: number, speaker: string, text: string, how = 'talk') =>
+    ({ id, at: 1797899971, speaker, through: 'Town Guard', area: 'Risenholm, Town', how, text })
+
+  let said: unknown[]
+  let heardAsked: string[]
+  // What the game has for the NPC, added to by the tests as it is said.
+  let lines: ReturnType<typeof line>[]
+
+  function mockVoice({ now = {}, refusal = null as string | null } = {}) {
+    said = []
+    heardAsked = []
+    lines = [line(1, 'Ada', 'Is the gate open?')]
+    server.use(
+      http.get(`${API}/npcs/:id/heard`, ({ params, request }) => {
+        const query = new URL(request.url).searchParams
+        heardAsked.push(`${params.id} ${query.get('resref')} ${query.get('run')} ${query.get('after')}`)
+        return HttpResponse.json({
+          run: RUN, name: params.id === 'c1' ? 'Town Guard' : 'Hild the Smith', area: '2', area_name: 'Risenholm, Town',
+          possessed: false, hidden: false, ...now, lines: lines.filter((l) => l.id > Number(query.get('after'))),
+        })
+      }),
+      http.post(`${API}/npcs/:id/say`, async ({ params, request }) => {
+        const body = await request.json() as { text: string, how: string }
+        if (refusal) return HttpResponse.json({ error: refusal }, { status: 409 })
+        said.push({ id: params.id, ...body })
+        lines.push(line(lines.length + 1, 'Town Guard', body.text, body.how))
+        return HttpResponse.json({ ok: true })
+      }),
+    )
+  }
+
+  // The window open with the NPCs on, as this DM last had it.
+  async function openWithNPCs(onClose = vi.fn()) {
+    localStorage.setItem('wellkeeper.location-filters', '{"npcs":true}')
+    open(onClose)
+    await screen.findByRole('button', { name: 'NPCs 2' })
+  }
+
+  const input = () => screen.getByRole('textbox', { name: 'Say as Town Guard' })
+
+  it('picks one by clicking it, without putting a teleport pin there', async () => {
+    mockGame()
+    mockVoice()
+    const user = userEvent.setup()
+    await openWithNPCs()
+
+    await user.click(dot('Town Guard'))
+
+    expect(screen.getByRole('heading', { name: 'Speaking as Town Guard' })).toBeInTheDocument()
+    expect(input()).toHaveFocus()
+    expect(dot('Town Guard')).toHaveClass('location-map__dot--chosen')
+    expect(screen.queryByAltText('Teleport target')).not.toBeInTheDocument()
+
+    expect(await within(screen.getByRole('log')).findByText('Is the gate open?', { exact: false })).toBeInTheDocument()
+    expect(heardAsked).toEqual(['c1 pw_cr_guard  0'])
+  })
+
+  it('picks one from the list, nearest to the character first', async () => {
+    mockGame()
+    mockVoice()
+    const user = userEvent.setup()
+    await openWithNPCs()
+
+    await user.click(screen.getByRole('combobox', { name: 'Speak Through an NPC' }))
+    const options = await screen.findAllByRole('option')
+    expect(options.map((o) => o.textContent)).toEqual(['Hild the Smith10 m away', 'Town Guard80 m away'])
+
+    await user.keyboard('guard{Enter}')
+    expect(await screen.findByRole('heading', { name: 'Speaking as Town Guard' })).toBeInTheDocument()
+  })
+
+  it('says a line on Enter, and shows it as it was heard', async () => {
+    mockGame()
+    mockVoice()
+    const user = userEvent.setup()
+    await openWithNPCs()
+    await user.click(dot('Town Guard'))
+    await screen.findByText('Is the gate open?', { exact: false })
+
+    await user.keyboard('*nods* It is.{Enter}')
+
+    expect(await within(screen.getByRole('log')).findByText('*nods* It is.', { exact: false })).toBeInTheDocument()
+    expect(said).toEqual([{ id: 'c1', resref: 'pw_cr_guard', how: 'talk', text: '*nods* It is.' }])
+    await waitFor(() => expect(input()).toHaveValue(''))
+    // Asked again at once, for only what came after the line it had.
+    expect(heardAsked).toEqual(['c1 pw_cr_guard  0', `c1 pw_cr_guard ${RUN} 1`])
+
+    await user.click(screen.getByRole('button', { name: 'Whisper' }))
+    expect(input()).toHaveFocus()
+    await user.keyboard('Go now.')
+    await user.click(screen.getByRole('button', { name: 'Say' }))
+    await waitFor(() => expect(said[1]).toEqual({ id: 'c1', resref: 'pw_cr_guard', how: 'whisper', text: 'Go now.' }))
+  })
+
+  it('keeps the line when the game refuses it, and says why', async () => {
+    mockGame()
+    mockVoice({ refusal: 'That NPC is no longer there.' })
+    const user = userEvent.setup()
+    await openWithNPCs()
+    await user.click(dot('Town Guard'))
+
+    await user.keyboard('Halt!{Enter}')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('That NPC is no longer there.')
+    expect(input()).toHaveValue('Halt!')
+  })
+
+  it('will not speak through one a DM in game is in, and says when players cannot hear it', async () => {
+    mockGame()
+    mockVoice({ now: { possessed: true, hidden: true } })
+    const user = userEvent.setup()
+    await openWithNPCs()
+    await user.click(dot('Town Guard'))
+
+    expect(await screen.findByText(/A DM in game is possessing Town Guard/)).toBeInTheDocument()
+    expect(screen.getByText('Players cannot see or hear Town Guard.')).toBeInTheDocument()
+    await user.keyboard('Halt!{Enter}')
+    expect(screen.getByRole('button', { name: 'Say' })).toBeDisabled()
+    expect(said).toEqual([])
+  })
+
+  it('says when it is somewhere the map is not showing, and goes there', async () => {
+    mockGame({ people: { '2': { pcs: [], npcs: [GUARD, SMITH] }, a7: { pcs: [], npcs: [GUARD] } } })
+    mockVoice({ now: { area: 'a7', area_name: 'West Lake' } })
+    const user = userEvent.setup()
+    await openWithNPCs()
+    await user.click(dot('Town Guard'))
+
+    await user.click(await screen.findByRole('button', { name: 'Show on Map' }))
+    expect(await screen.findByText(/Showing West Lake/)).toBeInTheDocument()
+    await waitFor(() => expect(dot('Town Guard')).toHaveClass('location-map__dot--chosen'))
+    expect(screen.queryByRole('button', { name: 'Show on Map' })).not.toBeInTheDocument()
+  })
+
+  it('leaves the talk on Escape before the window, and neither with a line half written', async () => {
+    mockGame()
+    mockVoice()
+    const onClose = vi.fn()
+    const user = userEvent.setup()
+    await openWithNPCs(onClose)
+    await user.click(dot('Town Guard'))
+
+    await user.keyboard('Hal{Escape}')
+    expect(input()).toHaveValue('Hal')
+    await user.click(document.querySelector('.ban-modal__overlay')!)
+    expect(onClose).not.toHaveBeenCalled()
+
+    await user.clear(input())
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('heading', { name: /Speaking as/ })).not.toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+
+    await user.keyboard('{Escape}')
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 })

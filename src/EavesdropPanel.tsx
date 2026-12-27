@@ -1,22 +1,15 @@
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import "./PlayerListItem.css";
 import "./EavesdropPanel.css";
-import NwnText from "./NwnText";
+import HeardLineRow from "./HeardLineRow";
 import { IconEar, IconX } from "./Icons";
-import type { Eavesdrop, HeardLine } from "./useEavesdrop";
+import type { Eavesdrop } from "./useEavesdrop";
+import type { HeardLine } from "./types";
 
 // What this DM is overhearing, docked along the bottom of every page while
 // they are eavesdropping on anyone, and after it until they close it. Each line is
 // drawn in the game's own colours, so it fades with distance and shows its
 // emotes as it does for a DM eavesdropping in game.
-
-const pad = (n: number) => String(n).padStart(2, "0");
-const clock = (seconds: number) => {
-  const d = new Date(seconds * 1000);
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
-
-const HOW = { talk: "", whisper: "Whisper", shout: "Shout" } as const;
 
 // Lines overheard through the same characters in the same area share one
 // heading, given again only when either changes.
@@ -86,15 +79,7 @@ function EavesdropPanel({ eavesdrop }: { eavesdrop: Eavesdrop }) {
         {lines.map((line, i) => (
           <Fragment key={line.key}>
             {(i === 0 || heading(line) !== heading(lines[i - 1])) && <p className="eavesdrop__through">{heading(line)}</p>}
-            <p className="eavesdrop__line">
-              <time className="eavesdrop__time" dateTime={new Date(line.at * 1000).toISOString()}
-                title={new Date(line.at * 1000).toLocaleString()}>{clock(line.at)}</time>
-              <span>
-                <b className="eavesdrop__speaker">{line.speaker}</b>
-                {HOW[line.how] && <span className="eavesdrop__how"> ({HOW[line.how]})</span>}
-                {": "}<NwnText text={line.text} />
-              </span>
-            </p>
+            <HeardLineRow line={line} />
           </Fragment>
         ))}
       </div>

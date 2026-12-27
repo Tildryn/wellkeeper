@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Eavesdropped, EavesdropState, OverheardLine } from "./types";
+import type { Eavesdropped, EavesdropState, HeardLine } from "./types";
 
 // Eavesdropping from Wellkeeper: who this DM is listening to in game, and
 // what has been said within their earshot, asked of the game through
@@ -18,9 +18,6 @@ const RETRY_MS = 10000;
 
 // As many lines as the page holds on to, the same as the game keeps.
 const MAX_LINES = 500;
-
-// Line ids begin again when the game restarts, so the run is part of the key.
-export type HeardLine = OverheardLine & { key: string };
 
 export interface Eavesdrop {
   // False until the server has answered, and with a server too old to have

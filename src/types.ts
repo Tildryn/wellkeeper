@@ -138,6 +138,33 @@ export type CharacterLocation =
       others?: (MapPoint & { name: string, dm: boolean })[];
     };
 
+// Someone in an area: a player's character, or a DM, whose `pcid` is then "".
+// `driving` is as CharacterLocation's.
+export interface PersonHere extends MapPoint {
+  pcid: string;
+  name: string;
+  dm: boolean;
+  driving: string | null;
+}
+
+// An NPC in an area. `id` is its object id, and `resref` its blueprint's, which
+// goes back with it so that a stale id is caught. `possessed` is one a DM in
+// game is in, which cannot be spoken through.
+export interface NPCHere extends MapPoint {
+  id: string;
+  resref: string;
+  name: string;
+  possessed: boolean;
+}
+
+// GET /areas/:id/people.
+export interface PeopleHere {
+  pcs: PersonHere[];
+  npcs: NPCHere[];
+}
+
+export type HowSaid = "talk" | "whisper" | "shout";
+
 // A character this DM is eavesdropping on. One who has logged out stays on the
 // list, and is heard again once they are back.
 export interface Eavesdropped {
@@ -155,8 +182,24 @@ export interface OverheardLine {
   speaker: string;
   through: string;
   area: string;
-  how: "talk" | "whisper" | "shout";
+  how: HowSaid;
   text: string;
+}
+
+// Line ids begin again when the game restarts, so the run is part of the key.
+export type HeardLine = OverheardLine & { key: string };
+
+// GET /npcs/:id/heard: what an NPC being spoken through has heard, and how it is
+// now. `area` is the id of the area it is in, and `hidden` says that no player
+// can see or hear it. `run` is as EavesdropState's.
+export interface HeardByNPC {
+  run: string;
+  name: string;
+  area: string;
+  area_name: string;
+  possessed: boolean;
+  hidden: boolean;
+  lines: OverheardLine[];
 }
 
 // GET /eavesdrop, and what starting and stopping answer with, without lines.

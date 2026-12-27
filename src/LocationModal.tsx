@@ -1,34 +1,20 @@
-import { useState, useRef, useEffect, useMemo, useId } from "react";
+import { useState, useRef, useEffect } from "react";
 import "./BanModal.css";
 import "./PlayerListItem.css";
 import "./LocationModal.css";
 import pinUrl from "./assets/pin.png";
 import pinTargetUrl from "./assets/pin_target.png";
-import { fuzzyRank } from "./fuzzy";
-import type { CharacterLocation, GameArea, LocationView, MapPoint } from "./types";
+import SearchPicker from "./SearchPicker";
+import SpeakPanel from "./SpeakPanel";
+import { API, authHeaders, readJson } from "./gameApi";
+import { usePeople } from "./usePeople";
+import type { CharacterLocation, GameArea, LocationView, MapPoint, NPCHere, PersonHere } from "./types";
 
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 // How often the character's position is asked for while the window is open.
 // Each ask is answered by the game itself within a frame, so this is cheap.
 const POLL_MS = 3000;
-
-// As many matches as the picker lists at once. There are about 250 areas, and
-// anything past the first few dozen is better found by typing another letter.
-const MAX_OPTIONS = 60;
-
-const API = import.meta.env.VITE_API_URL;
-
-const authHeaders = (authToken: string | null) => ({ Authorization: `Bearer ${authToken ?? ""}` });
-
-// The reply's JSON, or an Error carrying the reason the server gave: the
-// game's own refusals ("That character is not online.") come back in `error`
-// and are written to be shown as they are.
-async function readJson<T>(res: Response): Promise<T> {
-  const body = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(typeof body?.error === "string" ? body.error : `Server error (${res.status}).`);
-  return body as T;
-}
 
 // ── Map images ──────────────────────────────────────────────────────────────
 
@@ -84,109 +70,43 @@ const mapPosition = (p: MapPoint, area: GameArea) => ({
 
 const clamp = (v: number, max: number) => Math.min(Math.max(v, 0), max);
 
-// ── Area picker ─────────────────────────────────────────────────────────────
+// ── Who is on the map ───────────────────────────────────────────────────────
 
-interface AreaPickerProps {
-  areas: GameArea[] | null;
-  error: string | null;
-  onOpen: () => void;
-  onPick: (area: GameArea) => void;
+type Filter = "players" | "dms" | "npcs";
+
+const FILTERS: { key: Filter, label: string, dot: string }[] = [
+  { key: "players", label: "Players", dot: "location-dot--player" },
+  { key: "dms",     label: "DMs",     dot: "location-dot--dm" },
+  { key: "npcs",    label: "NPCs",    dot: "location-dot--npc" },
+];
+
+// Which of them this DM had on last, kept in the browser. The NPCs start off:
+// some areas have dozens, and the window is mostly opened to find a player.
+const FILTERS_KEY = "wellkeeper.location-filters";
+const FIRST_FILTERS: Record<Filter, boolean> = { players: true, dms: true, npcs: false };
+
+function savedFilters(): Record<Filter, boolean> {
+  try {
+    return { ...FIRST_FILTERS, ...JSON.parse(localStorage.getItem(FILTERS_KEY) ?? "{}") };
+  } catch {
+    return FIRST_FILTERS;
+  }
 }
 
-// A combobox over every area in the running game, filtered as you type.
-function AreaPicker({ areas, error, onOpen, onPick }: AreaPickerProps) {
-  const [query, setQuery] = useState("");
-  const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(0);
-  const listId = useId();
-  const listRef = useRef<HTMLUListElement>(null);
-
-  const matches = useMemo(
-    () => fuzzyRank(query, areas ?? [], (a) => `${a.name} ${a.tag} ${a.resref}`).slice(0, MAX_OPTIONS),
-    [query, areas]
-  );
-
-  // jsdom has no scrollIntoView, hence the ?. on the call itself.
-  useEffect(() => {
-    if (open) listRef.current?.children[active]?.scrollIntoView?.({ block: "nearest" });
-  }, [active, open]);
-
-  function show() {
-    if (!open) { setOpen(true); onOpen(); }
-  }
-
-  function pick(area: GameArea) {
-    onPick(area);
-    setQuery("");
-    setActive(0);
-    setOpen(false);
-  }
-
-  function handleKeyDown(e: React.KeyboardEvent) {
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      show();
-      if (matches.length) setActive((i) => (i + (e.key === "ArrowDown" ? 1 : matches.length - 1)) % matches.length);
-    } else if (e.key === "Enter") {
-      if (open && matches[active]) { e.preventDefault(); pick(matches[active]); }
-    } else if (e.key === "Escape" && open) {
-      // Closes the list, not the window: stopped here so the dialog's own
-      // Escape handler does not see it.
-      e.stopPropagation();
-      setOpen(false);
-    }
-  }
-
-  return (
-    <div className="location-picker">
-      <label className="ban-modal__label" htmlFor={`${listId}-input`}>Show Another Area</label>
-      <input
-        id={`${listId}-input`}
-        className="ban-modal__input"
-        type="text"
-        role="combobox"
-        aria-expanded={open}
-        aria-controls={listId}
-        aria-autocomplete="list"
-        aria-activedescendant={open && matches[active] ? `${listId}-${matches[active].id}` : undefined}
-        placeholder="Search areas…"
-        autoComplete="off"
-        value={query}
-        onChange={(e) => { setQuery(e.target.value); setActive(0); show(); }}
-        onFocus={show}
-        onClick={show}
-        onBlur={() => setOpen(false)}
-        onKeyDown={handleKeyDown}
-      />
-      {open && (
-        <ul className="location-picker__list" role="listbox" id={listId} aria-label="Areas" ref={listRef}>
-          {error && <li className="location-picker__note" role="alert">{error}</li>}
-          {!error && areas === null && <li className="location-picker__note">Loading…</li>}
-          {!error && areas !== null && matches.length === 0 && <li className="location-picker__note">No area matches.</li>}
-          {matches.map((area, i) => (
-            <li
-              key={area.id}
-              id={`${listId}-${area.id}`}
-              role="option"
-              aria-selected={i === active}
-              className={`location-picker__option${i === active ? " location-picker__option--active" : ""}`}
-              // mousedown, and prevented: a click would land after the
-              // input's blur had already closed the list.
-              onMouseDown={(e) => { e.preventDefault(); pick(area); }}
-              onMouseEnter={() => setActive(i)}
-            >
-              <span className="location-picker__name">{areaLabel(area)}</span>
-              {!!area.players && (
-                <span className="location-picker__players">{area.players} player{area.players === 1 ? "" : "s"}</span>
-              )}
-              <code className="location-picker__resref">{area.resref}</code>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
+function saveFilters(filters: Record<Filter, boolean>) {
+  // A browser set to keep nothing throws, and has them for this window only.
+  try { localStorage.setItem(FILTERS_KEY, JSON.stringify(filters)); } catch { /* nothing to do */ }
 }
+
+const distance = (a: MapPoint, b: MapPoint) => Math.hypot(a.x - b.x, a.y - b.y);
+
+// The NPCs as the picker lists them: nearest to the character first, or by
+// name in an area they are not in.
+const inOrder = (npcs: NPCHere[], from: MapPoint | null) =>
+  [...npcs].sort((a, b) => (from ? distance(a, from) - distance(b, from) : 0) || a.name.localeCompare(b.name));
+
+const areaText = (a: GameArea) => `${a.name} ${a.tag} ${a.resref}`;
+const npcText = (n: NPCHere) => `${n.name} ${n.resref}`;
 
 // ── The window ──────────────────────────────────────────────────────────────
 
@@ -200,6 +120,9 @@ interface LocationModalProps {
 // the window is open; and a way to send them somewhere else. Clicking the map
 // puts a second pin down, and Teleport sends the character to it. The picker
 // swaps the map for any other area's, so the pin can go down there instead.
+//
+// The map also has everyone else in the area on it, and a DM can speak through
+// any of the NPCs there (SpeakPanel), as though possessing it.
 function LocationModal({ view, authToken, onClose }: LocationModalProps) {
   const [where, setWhere] = useState<CharacterLocation | null>(null);
   const [whereError, setWhereError] = useState<string | null>(null);
@@ -216,6 +139,14 @@ function LocationModal({ view, authToken, onClose }: LocationModalProps) {
   const [notice, setNotice] = useState<{ kind: "ok" | "error", text: string } | null>(null);
   // Bumped to ask for the position again at once rather than at the next poll.
   const [refresh, setRefresh] = useState(0);
+  const [filters, setFilters] = useState(savedFilters);
+  // The NPC being spoken through, and what is typed for it to say. It stays
+  // while the map shows somewhere else.
+  const [speaker, setSpeaker] = useState<Pick<NPCHere, "id" | "resref" | "name"> | null>(null);
+  const [draft, setDraft] = useState("");
+  // The NPCs as they were when their picker was opened. Put in order again
+  // every few seconds, they would move about under the pointer.
+  const [listed, setListed] = useState<{ areaId: string, npcs: NPCHere[] } | null>(null);
 
   const dialogRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<HTMLDivElement>(null);
@@ -253,11 +184,29 @@ function LocationModal({ view, authToken, onClose }: LocationModalProps) {
 
   // Asked for each time the picker opens, so the instances and player counts
   // it lists are current. The server answers from a few seconds' cache.
-  function loadAreas() {
-    fetch(`${API}/areas`, { cache: "no-store", headers: authHeaders(authToken) })
-      .then((res) => readJson<{ areas: GameArea[] }>(res))
-      .then((data) => { setAreas(data.areas); setAreasError(null); })
-      .catch((err: Error) => setAreasError(err.message));
+  async function loadAreas(): Promise<GameArea[]> {
+    try {
+      const res = await fetch(`${API}/areas`, { cache: "no-store", headers: authHeaders(authToken) });
+      const data = await readJson<{ areas: GameArea[] }>(res);
+      setAreas(data.areas);
+      setAreasError(null);
+      return data.areas;
+    } catch (err) {
+      setAreasError((err as Error).message);
+      return [];
+    }
+  }
+
+  function showArea(area: GameArea) {
+    setPicked(area);
+    setConfirming(false);
+    setNotice(null);
+  }
+
+  // The area the NPC being spoken through has gone to.
+  async function showAreaById(id: string) {
+    const area = (await loadAreas()).find((a) => a.id === id);
+    if (area) showArea(area);
   }
 
   const own = where?.online ? where.area : null;
@@ -269,6 +218,40 @@ function LocationModal({ view, authToken, onClose }: LocationModalProps) {
   const target: MapPoint | null = placed && shown && placed.areaId === shown.id ? placed : null;
 
   const mapUrl = useMapUrl(shown?.map ?? null, authToken);
+
+  // Everyone else in the area shown. When that cannot be had, the character's
+  // own position still comes with the others around them.
+  const people = usePeople(shown, filters.npcs, authToken);
+  const others: PersonHere[] = people.pcs?.filter((p) => p.pcid !== view.pcid)
+    ?? (onOwnMap && where?.online ? where.others ?? [] : []).map((o) => ({ ...o, pcid: "", driving: null }));
+  const npcs = filters.npcs ? people.npcs : null;
+
+  const counts: Record<Filter, number | null> = {
+    players: others.filter((p) => !p.dm).length,
+    dms: others.filter((p) => p.dm).length,
+    npcs: npcs && npcs.length,
+  };
+
+  const from = onOwnMap ? here : null;
+  const npcChoices = listed && listed.areaId === shown?.id ? listed.npcs : npcs && inOrder(npcs, from);
+
+  function toggleFilter(key: Filter) {
+    const next = { ...filters, [key]: !filters[key] };
+    setFilters(next);
+    saveFilters(next);
+  }
+
+  function speakThrough(npc: NPCHere) {
+    setSpeaker({ id: npc.id, resref: npc.resref, name: npc.name });
+  }
+
+  // The focus was in what has just closed, and has to be somewhere in the
+  // window for its keys to work.
+  function stopSpeaking() {
+    setSpeaker(null);
+    setDraft("");
+    dialogRef.current?.querySelector<HTMLElement>(".ban-modal__cancel")?.focus({ preventScroll: true });
+  }
 
   function placeTarget(point: MapPoint) {
     if (!shown) return;
@@ -336,7 +319,12 @@ function LocationModal({ view, authToken, onClose }: LocationModalProps) {
   }
 
   function handleKeyDown(e: React.KeyboardEvent) {
-    if (e.key === "Escape") { onClose(); return; }
+    if (e.key === "Escape") {
+      // Out of the talk first, and not with a line half written.
+      if (!speaker) onClose();
+      else if (draft.trim() === "") stopSpeaking();
+      return;
+    }
     if (e.key !== "Tab") return;
     const focusable = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
     if (focusable.length === 0) return;
@@ -357,10 +345,14 @@ function LocationModal({ view, authToken, onClose }: LocationModalProps) {
   else if (!own) status = `${name} is between areas.`;
   else status = `${areaLabel(own)}${here ? ` · ${formatPoint(here)}` : ""}`;
 
+  const dotClass = (p: MapPoint, kind: string) =>
+    `location-map__dot location-dot--${kind}${shown && p.x > shown.width * 5 ? " location-map__dot--east" : ""}`;
+
   return (
-    <div className="ban-modal__overlay" onClick={onClose}>
+    // A click that misses the window does not end a talk.
+    <div className="ban-modal__overlay" onClick={speaker ? undefined : onClose}>
       <div
-        className="ban-modal location-modal"
+        className={`ban-modal location-modal${speaker ? " location-modal--speaking" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="location-modal-title"
@@ -385,78 +377,165 @@ function LocationModal({ view, authToken, onClose }: LocationModalProps) {
         </p>
         {whereError && <p role="alert" className="location-modal__error">Error: {whereError}</p>}
 
-        <AreaPicker areas={areas} error={areasError} onOpen={loadAreas} onPick={(area) => { setPicked(area); setConfirming(false); setNotice(null); }} />
-
-        {picked && !onOwnMap && (
-          <p className="location-modal__viewing">
-            <span>Showing {areaLabel(picked)}. {own ? `${name} is not here.` : ""}</span>
-            <button className="location-modal__link" onClick={() => { setPicked(null); setConfirming(false); }}>Back to {name}</button>
-          </p>
-        )}
-
-        {shown ? (
-          <div className="location-modal__map-frame">
-            <div
-              className={`location-map${shown.width <= 12 ? " location-map--small" : ""}`}
-              ref={mapRef}
-              role="application"
-              tabIndex={0}
-              aria-label={`Map of ${areaLabel(shown)}. Click to place a teleport target, or move it with the arrow keys.`}
-              style={{
-                aspectRatio: `${shown.width} / ${shown.height}`,
-                width: `min(100%, calc(var(--location-map-max-height) * ${shown.width / shown.height}))`,
-              }}
-              onClick={handleMapClick}
-              onKeyDown={handleMapKeyDown}
-            >
-              {mapUrl
-                ? <img className="location-map__image" src={mapUrl} alt="" draggable={false} />
-                : (
-                  // No image for this area (or not loaded yet): its 10m tile
-                  // grid, which is still enough to place a pin by.
-                  <div
-                    className="location-map__grid"
-                    style={{ backgroundSize: `${100 / shown.width}% ${100 / shown.height}%` }}
-                  />
+        <div className="location-modal__body">
+          <div className="location-modal__main">
+            <div className="location-modal__pickers">
+              <SearchPicker
+                label="Show Another Area"
+                placeholder="Search areas…"
+                listLabel="Areas"
+                noMatch="No area matches."
+                items={areas}
+                error={areasError}
+                textOf={areaText}
+                row={(area) => (
+                  <>
+                    <span className="search-picker__name">{areaLabel(area)}</span>
+                    {!!area.players && <span className="search-picker__aside">{area.players} player{area.players === 1 ? "" : "s"}</span>}
+                    <code className="search-picker__code">{area.resref}</code>
+                  </>
                 )}
-              {onOwnMap && where?.online && where.others?.map((other, i) => (
-                <span
-                  key={i}
-                  className={`location-map__other${other.dm ? " location-map__other--dm" : ""}`}
-                  style={mapPosition(other, shown)}
-                  title={other.name}
+                onOpen={loadAreas}
+                onPick={showArea}
+              />
+              {filters.npcs && shown && !people.missing && (
+                <SearchPicker
+                  label="Speak Through an NPC"
+                  placeholder="Click one on the map, or search…"
+                  listLabel="NPCs"
+                  noMatch={npcChoices?.length ? "No NPC matches." : "There are no NPCs here."}
+                  items={npcChoices}
+                  error={npcChoices ? null : people.error}
+                  textOf={npcText}
+                  row={(npc) => (
+                    <>
+                      <span className="search-picker__name">{npc.name}</span>
+                      {npc.possessed && <span className="search-picker__aside">Possessed by a DM</span>}
+                      <span className="search-picker__detail">{from ? `${Math.round(distance(npc, from))} m away` : formatPoint(npc)}</span>
+                    </>
+                  )}
+                  onOpen={() => setListed(npcs && shown && { areaId: shown.id, npcs: inOrder(npcs, from) })}
+                  onPick={speakThrough}
                 />
-              ))}
-              {onOwnMap && here && (
-                <img className="location-map__pin" src={pinUrl} style={mapPosition(here, shown)} alt={`${name} is here`} title={name} />
-              )}
-              {target && (
-                <img className="location-map__pin location-map__pin--target" src={pinTargetUrl} style={mapPosition(target, shown)} alt="Teleport target" />
               )}
             </div>
+
+            {picked && !onOwnMap && (
+              <p className="location-modal__viewing">
+                <span>Showing {areaLabel(picked)}. {own ? `${name} is not here.` : ""}</span>
+                <button className="location-modal__link" onClick={() => { setPicked(null); setConfirming(false); }}>Back to {name}</button>
+              </p>
+            )}
+
+            {shown && (
+              <div className="location-filters" role="group" aria-label="Show on the Map">
+                {FILTERS.filter(({ key }) => key !== "npcs" || !people.missing).map(({ key, label, dot }) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`location-filters__chip ${dot}${filters[key] ? " location-filters__chip--on" : ""}`}
+                    aria-pressed={filters[key]}
+                    onClick={() => toggleFilter(key)}
+                  >
+                    <span className="location-filters__key" aria-hidden="true" />
+                    {label}
+                    {counts[key] !== null && <>{" "}<span className="location-filters__count">{counts[key]}</span></>}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {shown ? (
+              <div className="location-modal__map-frame">
+                <div
+                  className={`location-map${shown.width <= 12 ? " location-map--small" : ""}`}
+                  ref={mapRef}
+                  role="application"
+                  tabIndex={0}
+                  aria-label={`Map of ${areaLabel(shown)}. Click to place a teleport target, or move it with the arrow keys.`}
+                  style={{
+                    aspectRatio: `${shown.width} / ${shown.height}`,
+                    width: `min(100%, calc(var(--location-map-max-height) * ${shown.width / shown.height}))`,
+                  }}
+                  onClick={handleMapClick}
+                  onKeyDown={handleMapKeyDown}
+                >
+                  {mapUrl
+                    ? <img className="location-map__image" src={mapUrl} alt="" draggable={false} />
+                    : (
+                      // No image for this area (or not loaded yet): its 10m tile
+                      // grid, which is still enough to place a pin by.
+                      <div
+                        className="location-map__grid"
+                        style={{ backgroundSize: `${100 / shown.width}% ${100 / shown.height}%` }}
+                      />
+                    )}
+                  {npcs?.map((npc) => (
+                    // Out of the tab order, as there may be dozens: the picker is
+                    // the keyboard's way to them.
+                    <button
+                      key={npc.id}
+                      type="button"
+                      tabIndex={-1}
+                      className={`${dotClass(npc, "npc")}${npc.id === speaker?.id ? " location-map__dot--chosen" : ""}`}
+                      style={mapPosition(npc, shown)}
+                      onClick={(e) => { e.stopPropagation(); speakThrough(npc); }}
+                    >
+                      <span className="location-map__label">{npc.name}</span>
+                    </button>
+                  ))}
+                  {others.filter((other) => filters[other.dm ? "dms" : "players"]).map((other, i) => (
+                    <span key={other.pcid || i} className={dotClass(other, other.dm ? "dm" : "player")} style={mapPosition(other, shown)}>
+                      <span className="location-map__label">{other.name}{other.driving && `, possessing ${other.driving}`}</span>
+                    </span>
+                  ))}
+                  {onOwnMap && here && (
+                    <img className="location-map__pin" src={pinUrl} style={mapPosition(here, shown)} alt={`${name} is here`} title={name} />
+                  )}
+                  {target && (
+                    <img className="location-map__pin location-map__pin--target" src={pinTargetUrl} style={mapPosition(target, shown)} alt="Teleport target" />
+                  )}
+                </div>
+              </div>
+            ) : (
+              where && <p className="location-modal__muted">Pick an area above to see its map.</p>
+            )}
+
+            {shown && !shown.map && <p className="location-modal__muted">There is no map of this area, only its grid of 10m tiles.</p>}
+
+            <p className="location-modal__target">
+              {target && shown
+                ? <><img className="location-modal__legend-pin" src={pinTargetUrl} alt="" />Target: {areaLabel(shown)} · {formatPoint(target)}</>
+                : shown ? "Click the map to choose where to send them." : ""}
+            </p>
+
+            {driving && (
+              <p className="location-modal__muted">
+                {name} is possessing {driving}, and cannot be moved until they are back in their own body.
+              </p>
+            )}
+            {notice && (
+              <p role={notice.kind === "error" ? "alert" : "status"} className={notice.kind === "error" ? "location-modal__error" : "location-modal__ok"}>
+                {notice.text}
+              </p>
+            )}
           </div>
-        ) : (
-          where && <p className="location-modal__muted">Pick an area above to see its map.</p>
-        )}
 
-        {shown && !shown.map && <p className="location-modal__muted">There is no map of this area, only its grid of 10m tiles.</p>}
-
-        <p className="location-modal__target">
-          {target && shown
-            ? <><img className="location-modal__legend-pin" src={pinTargetUrl} alt="" />Target: {areaLabel(shown)} · {formatPoint(target)}</>
-            : shown ? "Click the map to choose where to send them." : ""}
-        </p>
-
-        {driving && (
-          <p className="location-modal__muted">
-            {name} is possessing {driving}, and cannot be moved until they are back in their own body.
-          </p>
-        )}
-        {notice && (
-          <p role={notice.kind === "error" ? "alert" : "status"} className={notice.kind === "error" ? "location-modal__error" : "location-modal__ok"}>
-            {notice.text}
-          </p>
-        )}
+          {speaker && (
+            <div className="location-modal__speak">
+              <SpeakPanel
+                key={speaker.id}
+                npc={speaker}
+                authToken={authToken}
+                shownAreaId={shown?.id ?? null}
+                draft={draft}
+                onDraft={setDraft}
+                onShowArea={showAreaById}
+                onClose={stopSpeaking}
+              />
+            </div>
+          )}
+        </div>
 
         <div className="ban-modal__actions location-modal__actions">
           {confirming && target && shown && (

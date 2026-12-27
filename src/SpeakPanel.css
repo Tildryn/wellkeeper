@@ -1,0 +1,154 @@
+/* Speaking through an NPC, beside the Location window's map or under it. */
+
+.speak {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  font-size: 13px;
+}
+
+.speak__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.speak__title {
+  margin: 0;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+
+.speak__note,
+.speak__error,
+.speak__hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.speak__error {
+  color: var(--danger);
+}
+
+.speak__hint {
+  font-size: 12px;
+}
+
+.speak__log {
+  flex: 1;
+  min-height: 96px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  border-radius: 6px;
+  background: var(--code-bg);
+  padding: 6px 10px;
+
+  /* Under the map, where it would otherwise grow with every line. */
+  @media (max-width: 999px) {
+    flex: none;
+    height: min(26vh, 220px);
+  }
+}
+
+.speak__empty {
+  margin: 0;
+  font-style: italic;
+}
+
+.speak__form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.speak__input {
+  box-sizing: border-box;
+  width: 100%;
+  resize: none;
+  line-height: 1.4;
+
+  /* Any smaller and iOS zooms the page in on it. */
+  @media (max-width: 600px) {
+    font-size: 16px;
+  }
+}
+
+.speak__input:focus {
+  border-color: var(--accent-border);
+}
+
+.speak__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.speak__hows {
+  display: flex;
+}
+
+.speak__how {
+  background: none;
+  border: 1px solid var(--border);
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.speak__how + .speak__how {
+  margin-left: -1px;
+}
+
+.speak__how:first-child {
+  border-radius: 6px 0 0 6px;
+}
+
+.speak__how:last-child {
+  border-radius: 0 6px 6px 0;
+}
+
+.speak__how:hover {
+  color: var(--text-h);
+}
+
+.speak__how--active {
+  position: relative;
+  background: var(--accent-bg);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.speak__say {
+  background: var(--accent-bg);
+  border: 1px solid var(--accent-border);
+  border-radius: 6px;
+  padding: 5px 18px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.speak__say:hover:not(:disabled) {
+  background: rgba(212, 168, 67, 0.28);
+  border-color: var(--accent);
+}
+
+.speak__say:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
