@@ -3,7 +3,8 @@ import { act, render, renderHook, screen, waitFor, within } from '@testing-libra
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import App from '@/App'
-import EavesdropPanel from '@/EavesdropPanel'
+import ChatPanel from '@/ChatPanel'
+import type { DMChannel } from '@/useDMChannel'
 import { useEavesdrop, type Eavesdrop } from '@/useEavesdrop'
 import type { HeardLine } from '@/types'
 import { server } from './msw/server'
@@ -74,7 +75,7 @@ async function logIn() {
   return user
 }
 
-const panel = () => screen.getByRole('region', { name: 'Eavesdropping' })
+const panel = () => screen.getByRole('region', { name: 'Chat' })
 
 describe('Eavesdropping from the player list', () => {
   it('starts on a click, shows what is overheard, and stops on another', async () => {
@@ -83,7 +84,7 @@ describe('Eavesdropping from the player list', () => {
 
     const [ada] = await screen.findAllByRole('button', { name: 'Eavesdrop' })
     expect(ada).toHaveAttribute('aria-pressed', 'false')
-    expect(screen.queryByRole('region', { name: 'Eavesdropping' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Chat' })).not.toBeInTheDocument()
 
     game.lines = [line(1)]
     await user.click(ada)
@@ -102,8 +103,8 @@ describe('Eavesdropping from the player list', () => {
     expect(ada).toHaveAttribute('aria-pressed', 'false')
     expect(screen.getAllByText(/^Line \d\.$/)).toHaveLength(2)
 
-    await user.click(within(panel()).getByRole('button', { name: 'Close' }))
-    expect(screen.queryByRole('region', { name: 'Eavesdropping' })).not.toBeInTheDocument()
+    await user.click(within(panel()).getByRole('button', { name: 'Clear' }))
+    expect(screen.queryByRole('region', { name: 'Chat' })).not.toBeInTheDocument()
   })
 
   it('goes on across pages, and picks up an eavesdrop left running', async () => {
@@ -136,7 +137,7 @@ describe('Eavesdropping from the player list', () => {
 
     await user.click((await screen.findAllByRole('button', { name: 'Eavesdrop' }))[0])
 
-    expect(await within(await screen.findByRole('region', { name: 'Eavesdropping' })).findByRole('alert'))
+    expect(await within(await screen.findByRole('region', { name: 'Chat' })).findByRole('alert'))
       .toHaveTextContent('That character is not online.')
   })
 })
@@ -232,17 +233,19 @@ describe('useEavesdrop', () => {
   })
 })
 
-describe('EavesdropPanel', () => {
+describe('ChatPanel, with a server that has no DM channel', () => {
   const heard = (id: number, over: object = {}) => ({ ...line(id, over), key: `${RUN}:${id}` }) as HeardLine
   const props = (over: Partial<Eavesdrop> = {}): Eavesdrop => ({
     available: true, listening: [{ pcid: 'pc-1', name: 'Ada', online: true }], lines: [], received: 0, ended: false,
     readError: null, changeError: null, start: vi.fn(), stop: vi.fn(), stopAll: vi.fn(), clear: vi.fn(), ...over,
   })
+  const none: DMChannel = { available: false, lines: [], received: 0, told: [], error: null, tell: vi.fn(), shout: vi.fn() }
+  const panelOf = (eavesdrop: Eavesdrop) => <ChatPanel eavesdrop={eavesdrop} dmChannel={none} writeTo={null} onWriteTo={vi.fn()} />
 
   it('draws a line in the game\'s colours, and its text as text', () => {
-    render(<EavesdropPanel eavesdrop={props({ lines: [
+    render(panelOf(props({ lines: [
       heard(1, { how: 'whisper', text: '<còâþ>Come here. </c><c€ð€>*beckons*</c><còâþ> <b>Now</b>.</c>' }),
-    ] })} />)
+    ] })))
 
     expect(screen.getByText('*beckons*')).toHaveStyle({ color: 'rgb(128, 240, 128)' })
     expect(screen.getByText('Come here.')).toHaveStyle({ color: 'rgb(242, 226, 254)' })
@@ -251,9 +254,9 @@ describe('EavesdropPanel', () => {
   })
 
   it('says whom lines were overheard through, and where, only when that changes', () => {
-    render(<EavesdropPanel eavesdrop={props({ lines: [
+    render(panelOf(props({ lines: [
       heard(1), heard(2), heard(3, { through: 'Ada, Cara' }), heard(4, { through: 'Ada, Cara', area: 'The Mill' }),
-    ] })} />)
+    ] })))
 
     expect(screen.getAllByText(/^Through /).map(p => p.textContent)).toEqual([
       'Through Ada in Risenholm, Town', 'Through Ada, Cara in Risenholm, Town', 'Through Ada, Cara in The Mill',
@@ -262,28 +265,28 @@ describe('EavesdropPanel', () => {
 
   it('counts what arrives while it is minimised', async () => {
     const user = userEvent.setup()
-    const { rerender } = render(<EavesdropPanel eavesdrop={props({ lines: [heard(1)], received: 1 })} />)
+    const { rerender } = render(panelOf(props({ lines: [heard(1)], received: 1 })))
 
     await user.click(screen.getByRole('button', { name: 'Minimise' }))
     expect(screen.queryByRole('log')).not.toBeInTheDocument()
-    expect(screen.queryByText(/ new$/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/ overheard$/)).not.toBeInTheDocument()
 
-    rerender(<EavesdropPanel eavesdrop={props({ lines: [heard(1), heard(2), heard(3)], received: 3 })} />)
-    expect(screen.getByText('2 new')).toBeInTheDocument()
+    rerender(panelOf(props({ lines: [heard(1), heard(2), heard(3)], received: 3 })))
+    expect(screen.getByText('2 overheard')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Expand' }))
     expect(screen.getByRole('log')).toBeInTheDocument()
-    expect(screen.queryByText(/ new$/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/ overheard$/)).not.toBeInTheDocument()
   })
 
   it('stops one, or everyone when there are several', async () => {
     const user = userEvent.setup()
     const one = props()
-    const { rerender } = render(<EavesdropPanel eavesdrop={one} />)
+    const { rerender } = render(panelOf(one))
     expect(screen.queryByRole('button', { name: 'Stop All' })).not.toBeInTheDocument()
 
     const both = props({ listening: [{ pcid: 'pc-1', name: 'Ada', online: true }, { pcid: 'pc-2', name: 'Cara', online: true }] })
-    rerender(<EavesdropPanel eavesdrop={both} />)
+    rerender(panelOf(both))
     await user.click(screen.getByRole('button', { name: 'Stop eavesdropping on Cara' }))
     await user.click(screen.getByRole('button', { name: 'Stop All' }))
 

@@ -1,4 +1,4 @@
-import { IconSheet, IconScroll, IconGlobe, IconNotepad, IconMapPin, IconEar, IconChat } from "./Icons";
+import { IconSheet, IconScroll, IconGlobe, IconNotepad, IconMapPin, IconEar, IconChat, IconTell } from "./Icons";
 import type { InnerWorldState, NoteCounts } from "./types";
 
 // The Sheet, Description, Inner World, and Notes buttons, on the online list
@@ -25,7 +25,8 @@ import type { InnerWorldState, NoteCounts } from "./types";
 // So is Eavesdrop, which works as the ear button on the in-game Player List
 // does: a click starts eavesdropping on the character and another stops, and
 // it stays lit in between. What is overheard goes to the panel at the bottom
-// of the page (EavesdropPanel).
+// of the page (ChatPanel), which is also where Tell writes the player a private
+// message from the DM.
 
 interface CharacterButtonsProps {
   name: string;
@@ -45,6 +46,8 @@ interface CharacterButtonsProps {
   // Likewise, and absent from an API that cannot eavesdrop.
   onEavesdrop?: () => void;
   eavesdropping?: boolean;
+  // Likewise, for one that cannot send tells.
+  onTell?: () => void;
 }
 
 function innerWorldTitle(name: string, state: InnerWorldState | undefined): string {
@@ -69,7 +72,7 @@ function notesTitle(name: string, notes: NoteCounts | undefined): string {
   return counts;
 }
 
-function CharacterButtons({ name, innerWorld, notes, withText = false, onSheet, onDescription, onInnerWorld, onNotes, onChatLog, onLocation, onEavesdrop, eavesdropping = false }: CharacterButtonsProps) {
+function CharacterButtons({ name, innerWorld, notes, withText = false, onSheet, onDescription, onInnerWorld, onNotes, onChatLog, onLocation, onEavesdrop, eavesdropping = false, onTell }: CharacterButtonsProps) {
   const innerOff = !onInnerWorld || innerWorld === "empty";
   const innerNew = !innerOff && (innerWorld === "unread" || innerWorld === "changed");
   const notesNew = !!onNotes && (notes?.state === "unread" || notes?.state === "changed");
@@ -148,6 +151,16 @@ function CharacterButtons({ name, innerWorld, notes, withText = false, onSheet, 
           onClick={(e) => { e.preventDefault(); onEavesdrop(); }}
         >
           <IconEar />{withText && " Eavesdrop"}
+        </button>
+      )}
+      {onTell && (
+        <button
+          className={btn}
+          aria-label={withText ? undefined : "Tell"}
+          title={`Send ${name || "this character"} a tell`}
+          onClick={(e) => { e.preventDefault(); onTell(); }}
+        >
+          <IconTell />{withText && " Tell"}
         </button>
       )}
     </>

@@ -30,11 +30,12 @@ import FoodMoralePage from "./FoodMoralePage";
 import EventsPage from "./EventsPage";
 import NoticeboardsPage from "./NoticeboardsPage";
 import ChatLogPage from "./ChatLogPage";
-import EavesdropPanel from "./EavesdropPanel";
+import ChatPanel from "./ChatPanel";
+import { useDMChannel } from "./useDMChannel";
 import { useEavesdrop } from "./useEavesdrop";
 import { IconRefresh } from "./Icons";
 import { PAGES, PAGE_TITLES, type Page } from "./pages";
-import type { OnlinePlayer, OnlineDM, Ban, BanBase, BanDetails, PlayerData, PlayerSession, CdKey, BanTarget, BanPayload, BanEditFields, ExpandGen, CharacterView, ChatLogView, InnerWorldState, LocationView, NotesView, NoteCounts, SheetView } from "./types";
+import type { OnlinePlayer, OnlineDM, Ban, BanBase, BanDetails, PlayerData, PlayerSession, CdKey, BanTarget, BanPayload, BanEditFields, ExpandGen, CharacterView, ChatLogView, InnerWorldState, LocationView, NotesView, NoteCounts, SheetView, WriteTo } from "./types";
 import "./App.css";
 
 type AuthView = "login" | "register" | "reset_password" | "forgot_password" | "privacy";
@@ -90,6 +91,7 @@ function App() {
   // Kept while the DM is on other pages, so that they come back to the
   // character they were reading.
   const [chatLogView, setChatLogView] = useState<ChatLogView | null>(null);
+  const [writeTo, setWriteTo] = useState<WriteTo | null>(null);
   const [expandGen, setExpandGen] = useState<ExpandGen>({ v: 0, expanded: null });
   const [onlineExpandGen, setOnlineExpandGen] = useState<ExpandGen>({ v: 0, expanded: null });
   const [actionError, setActionError] = useState<string | null>(null);
@@ -102,7 +104,9 @@ function App() {
   const isDM = useMemo(() => cdKeys.some((k) => k.dm), [cdKeys]);
 
   // Held here rather than on the Online Players page, so that the DM goes on
-  // hearing whoever they are eavesdropping on whichever page they are on.
+  // hearing the DM channel, and whoever they are eavesdropping on, whichever
+  // page they are on.
+  const dmChannel = useDMChannel(authToken, isDM && !useDummyData);
   const eavesdrop = useEavesdrop(authToken, isDM && !useDummyData);
   const eavesdropping = useMemo(() => new Set(eavesdrop.listening.map((who) => who.pcid)), [eavesdrop.listening]);
 
@@ -124,6 +128,7 @@ function App() {
       setCdKeys([]);
       setAccountUuid(null);
       setDisplayName(null);
+      setWriteTo(null);
       return;
     }
     setCdKeysLoading(true);
@@ -626,6 +631,8 @@ function App() {
                     onEavesdrop={player.pcid && eavesdrop.available
                       ? () => (eavesdropping.has(player.pcid!) ? eavesdrop.stop : eavesdrop.start)(player.pcid!) : undefined}
                     eavesdropping={!!player.pcid && eavesdropping.has(player.pcid)}
+                    onTell={player.pcid && dmChannel.available
+                      ? () => setWriteTo({ kind: "tell", pcid: player.pcid!, name: player.character_name }) : undefined}
                     expandGen={onlineExpandGen}
                   />
                 ))}
@@ -808,7 +815,7 @@ function App() {
           />
         )}
       </main>
-      {isDM && <EavesdropPanel eavesdrop={eavesdrop} />}
+      {isDM && <ChatPanel eavesdrop={eavesdrop} dmChannel={dmChannel} writeTo={writeTo} onWriteTo={setWriteTo} />}
       {banTarget && (
         <BanModal
           target={banTarget}
@@ -843,6 +850,7 @@ function App() {
         <LocationModal
           view={locationView}
           authToken={authToken}
+          channel={dmChannel.lines}
           onClose={() => setLocationView(null)}
         />
       )}

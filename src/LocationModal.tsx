@@ -8,7 +8,7 @@ import SearchPicker from "./SearchPicker";
 import SpeakPanel from "./SpeakPanel";
 import { API, authHeaders, readJson } from "./gameApi";
 import { usePeople } from "./usePeople";
-import type { CharacterLocation, GameArea, LocationView, MapPoint, NPCHere, PersonHere } from "./types";
+import type { DMChannelLine, CharacterLocation, GameArea, LocationView, MapPoint, NPCHere, PersonHere } from "./types";
 
 const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -113,8 +113,12 @@ const npcText = (n: NPCHere) => `${n.name} ${n.resref}`;
 interface LocationModalProps {
   view: LocationView;
   authToken: string | null;
+  // The DM channel, shown among what an NPC being spoken through hears.
+  channel?: DMChannelLine[];
   onClose: () => void;
 }
+
+const NO_LINES: DMChannelLine[] = [];
 
 // Where an online character is, on a map of their area, kept up to date while
 // the window is open; and a way to send them somewhere else. Clicking the map
@@ -123,7 +127,7 @@ interface LocationModalProps {
 //
 // The map also has everyone else in the area on it, and a DM can speak through
 // any of the NPCs there (SpeakPanel), as though possessing it.
-function LocationModal({ view, authToken, onClose }: LocationModalProps) {
+function LocationModal({ view, authToken, channel = NO_LINES, onClose }: LocationModalProps) {
   const [where, setWhere] = useState<CharacterLocation | null>(null);
   const [whereError, setWhereError] = useState<string | null>(null);
   const [areas, setAreas] = useState<GameArea[] | null>(null);
@@ -530,6 +534,7 @@ function LocationModal({ view, authToken, onClose }: LocationModalProps) {
                 shownAreaId={shown?.id ?? null}
                 draft={draft}
                 onDraft={setDraft}
+                channel={channel}
                 onShowArea={showAreaById}
                 onClose={stopSpeaking}
               />

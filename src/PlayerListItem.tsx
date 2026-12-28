@@ -43,11 +43,12 @@ interface PlayerListItemProps {
   onLocation?: () => void;
   onEavesdrop?: () => void;
   eavesdropping?: boolean;
+  onTell?: () => void;
   isBanned: boolean;
   expandGen: ExpandGen | null;
 }
 
-function PlayerListItem({ online_player_name, character_name, public_cd_key, ip_address, logged_on_at, inner_world, notes, created, intrusions, onBan, onUnban, onSheet, onDescription, onInnerWorld, onNotes, onChatLog, onLocation, onEavesdrop, eavesdropping, isBanned, expandGen }: PlayerListItemProps) {
+function PlayerListItem({ online_player_name, character_name, public_cd_key, ip_address, logged_on_at, inner_world, notes, created, intrusions, onBan, onUnban, onSheet, onDescription, onInnerWorld, onNotes, onChatLog, onLocation, onEavesdrop, eavesdropping, onTell, isBanned, expandGen }: PlayerListItemProps) {
   const [confirming, setConfirming] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const confirmYesRef = useRef<HTMLButtonElement | null>(null);
@@ -87,7 +88,7 @@ function PlayerListItem({ online_player_name, character_name, public_cd_key, ip_
         <code className="player-card__ip">{ip_address}</code>
         <span className="player-card__timestamp">{new Date(logged_on_at).toLocaleString()}</span>
         <div className="player-card__action-group">
-          <CharacterButtons name={character_name} innerWorld={inner_world} notes={notes} onSheet={onSheet} onDescription={onDescription} onInnerWorld={onInnerWorld} onNotes={onNotes} onChatLog={onChatLog} onLocation={onLocation} onEavesdrop={onEavesdrop} eavesdropping={eavesdropping} />
+          <CharacterButtons name={character_name} innerWorld={inner_world} notes={notes} onSheet={onSheet} onDescription={onDescription} onInnerWorld={onInnerWorld} onNotes={onNotes} onChatLog={onChatLog} onLocation={onLocation} onEavesdrop={onEavesdrop} eavesdropping={eavesdropping} onTell={onTell} />
         </div>
         <div className="player-card__ban-area">
           <BootSpinner visible={isBanned} />

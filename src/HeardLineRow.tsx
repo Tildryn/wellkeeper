@@ -1,12 +1,7 @@
-import "./EavesdropPanel.css";
+import "./ChatPanel.css";
+import LineTime from "./LineTime";
 import NwnText from "./NwnText";
 import type { OverheardLine } from "./types";
-
-const pad = (n: number) => String(n).padStart(2, "0");
-const clock = (seconds: number) => {
-  const d = new Date(seconds * 1000);
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
 
 const HOW = { talk: "", whisper: "Whisper", shout: "Shout" } as const;
 
@@ -14,12 +9,11 @@ const HOW = { talk: "", whisper: "Whisper", shout: "Shout" } as const;
 // colours.
 function HeardLineRow({ line }: { line: OverheardLine }) {
   return (
-    <p className="eavesdrop__line">
-      <time className="eavesdrop__time" dateTime={new Date(line.at * 1000).toISOString()}
-        title={new Date(line.at * 1000).toLocaleString()}>{clock(line.at)}</time>
+    <p className="chat-panel__line">
+      <LineTime at={line.at} />
       <span>
-        <b className="eavesdrop__speaker">{line.speaker}</b>
-        {HOW[line.how] && <span className="eavesdrop__how"> ({HOW[line.how]})</span>}
+        <b className="chat-panel__speaker">{line.speaker}</b>
+        {HOW[line.how] && <span className="chat-panel__how"> ({HOW[line.how]})</span>}
         {": "}<NwnText text={line.text} />
       </span>
     </p>

@@ -66,6 +66,11 @@ export const handlers = [
     new HttpResponse(null, { status: 404 })
   ),
 
+  // Likewise, from before the DM channel, tells, and shouts.
+  http.get(`${API}/dm_channel`, () =>
+    new HttpResponse(null, { status: 404 })
+  ),
+
   http.get(`${API}/active_bans`, () =>
     HttpResponse.json([])
   ),

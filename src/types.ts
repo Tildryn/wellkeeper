@@ -210,6 +210,40 @@ export interface EavesdropState {
   lines: OverheardLine[];
 }
 
+// A line on the DM channel, from a player or a DM, or a DM's shout to everyone,
+// which `to` says. `pcid` is null for a DM, `shown_as` is the name others saw when
+// it was not the speaker's own, and `text` has the game's colour codes in it.
+export interface DMChannelLine {
+  id: number;
+  at: number;
+  to: "dms" | "everyone";
+  pcid: string | null;
+  speaker: string;
+  shown_as: string;
+  dm: boolean;
+  area: string | null;
+  text: string;
+}
+
+// GET /dm_channel. `upto` goes back as `after` to be sent only what is new.
+export interface DMChannelLines {
+  lines: DMChannelLine[];
+  upto: number;
+}
+
+// A tell this DM sent from here. Only the page they sent it from has it: nothing
+// on the server reads tells back.
+export interface ToldLine {
+  key: string;
+  at: number;
+  pcid: string;
+  name: string;
+  text: string;
+}
+
+// Whom a DM is writing to: one character's player, or everyone in the game.
+export type WriteTo = { kind: "tell", pcid: string, name: string } | { kind: "shout" };
+
 export interface BanBase {
   ban_id: number;
   ban_reason: string | null;

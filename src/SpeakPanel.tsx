@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import "./SpeakPanel.css";
-import HeardLineRow from "./HeardLineRow";
+import ChatEntryRow from "./ChatEntryRow";
+import { weave } from "./chatEntries";
 import { useNPCVoice } from "./useNPCVoice";
-import type { HowSaid } from "./types";
+import type { DMChannelLine, HowSaid } from "./types";
 
 // The longest line the server takes.
 const MAX_LENGTH = 1000;
@@ -22,13 +23,16 @@ interface SpeakPanelProps {
   // NPC and Escape can leave it be.
   draft: string;
   onDraft: (text: string) => void;
+  // The DM channel, for what is written to it meanwhile: the window covers the
+  // panel it is otherwise shown in (ChatPanel).
+  channel: DMChannelLine[];
   onShowArea: (areaId: string) => void;
   onClose: () => void;
 }
 
 // Speaking through an NPC picked on the Location window's map: what it hears,
 // its own lines among it, and a line to have it say next.
-function SpeakPanel({ npc, authToken, shownAreaId, draft, onDraft, onShowArea, onClose }: SpeakPanelProps) {
+function SpeakPanel({ npc, authToken, shownAreaId, draft, onDraft, channel, onShowArea, onClose }: SpeakPanelProps) {
   const { now, lines, error, say } = useNPCVoice(npc.id, npc.resref, authToken);
   const [how, setHow] = useState<HowSaid>("talk");
   const [sending, setSending] = useState(false);
@@ -36,13 +40,18 @@ function SpeakPanel({ npc, authToken, shownAreaId, draft, onDraft, onShowArea, o
 
   const name = now?.name || npc.name;
 
+  // The last line of the DM channel from before the NPC was picked. Those up to
+  // it are no part of its conversation.
+  const [before] = useState(() => channel[channel.length - 1]?.id ?? 0);
+  const entries = useMemo(() => weave(lines, channel.filter((line) => line.id > before)), [lines, channel, before]);
+
   const inputRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { inputRef.current?.focus(); }, []);
 
   // The log follows the newest line, unless the DM has scrolled back up.
   const logRef = useRef<HTMLDivElement>(null);
   const following = useRef(true);
-  const newest = lines[lines.length - 1]?.key;
+  const newest = entries[entries.length - 1]?.key;
 
   useLayoutEffect(() => {
     const log = logRef.current;
@@ -95,8 +104,8 @@ function SpeakPanel({ npc, authToken, shownAreaId, draft, onDraft, onShowArea, o
 
       {/* Focusable, so that it can be scrolled from the keyboard. */}
       <div className="speak__log" role="log" aria-label={`Heard by ${name}`} tabIndex={0} ref={logRef} onScroll={handleScroll}>
-        {lines.length === 0 && <p className="speak__empty">What {name} says and hears will show here.</p>}
-        {lines.map((line) => <HeardLineRow key={line.key} line={line} />)}
+        {entries.length === 0 && <p className="speak__empty">What {name} says and hears will show here.</p>}
+        {entries.map((entry) => <ChatEntryRow key={entry.key} entry={entry} />)}
       </div>
 
       {refusal && <p role="alert" className="speak__error">{refusal}</p>}

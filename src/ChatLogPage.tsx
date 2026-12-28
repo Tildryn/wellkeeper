@@ -13,7 +13,7 @@ import "./ChatLogPage.css";
 // but apart, and wkserver has no route that reads them.
 //
 // Read-only, and nobody in game is told. Lines are in the game's colours, as
-// the Eavesdropping panel's are, and in the DM's own time zone.
+// the Chat panel's are, and in the DM's own time zone.
 
 const API = import.meta.env.VITE_API_URL;
 const auth = (token: string | null) => ({ Authorization: `Bearer ${token ?? ""}` });

@@ -3,6 +3,7 @@ import { render, screen, waitFor, fireEvent, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import LocationModal from '@/LocationModal'
+import type { DMChannelLine } from '@/types'
 import { server } from './msw/server'
 
 const API = 'http://localhost:3001'
@@ -441,6 +442,30 @@ describe('speaking through an NPC', () => {
     await user.keyboard('Go now.')
     await user.click(screen.getByRole('button', { name: 'Say' }))
     await waitFor(() => expect(said[1]).toEqual({ id: 'c1', resref: 'pw_cr_guard', how: 'whisper', text: 'Go now.' }))
+  })
+
+  it('shows what is written to the DMs meanwhile, and not what was before', async () => {
+    mockGame()
+    mockVoice()
+    const user = userEvent.setup()
+    const written = (id: number, text: string): DMChannelLine =>
+      ({ id, at: 1797900100 + id, to: 'dms', pcid: 'pc-2', speaker: 'Brom', shown_as: '', dm: false, area: 'West Lake', text })
+    const modal = (channel: DMChannelLine[]) =>
+      <LocationModal view={{ pcid: 'pc-1', name: 'Ada' }} authToken="t" channel={channel} onClose={vi.fn()} />
+
+    localStorage.setItem('wellkeeper.location-filters', '{"npcs":true}')
+    const { rerender } = render(modal([written(1, 'Earlier.')]))
+    await screen.findByRole('button', { name: 'NPCs 2' })
+    await user.click(dot('Town Guard'))
+    await screen.findByText('Is the gate open?', { exact: false })
+    rerender(modal([written(1, 'Earlier.'), written(2, 'Is a DM on?')]))
+
+    const log = within(screen.getByRole('log'))
+    expect(log.getByText('Is a DM on?', { exact: false })).toBeInTheDocument()
+    expect(log.getByText('DM Channel')).toBeInTheDocument()
+    expect(log.queryByText('Earlier.', { exact: false })).not.toBeInTheDocument()
+    // There is nowhere here to write one.
+    expect(log.queryByRole('button')).not.toBeInTheDocument()
   })
 
   it('keeps the line when the game refuses it, and says why', async () => {
