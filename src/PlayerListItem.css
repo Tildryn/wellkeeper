@@ -51,11 +51,13 @@
   }
 }
 
-/* Mobile row 2 — collapsed by default */
+/* Mobile rows 2 and 3 — collapsed by default. The character's buttons have a row
+   to themselves (.player-card__action-group), as there are too many to share one
+   with the CD key, the IP address, and Ban on a phone. */
 @media (max-width: 600px) {
   .player-card__secondary {
     display: none;
-    flex-direction: row;
+    flex-flow: row wrap;
     align-items: center;
     gap: 8px;
     padding: 0 12px 7px;
@@ -135,7 +137,6 @@
   padding-right: 8px;
 
   @media (max-width: 600px) {
-    width: 15ch;
     font-size: 11px;
     padding: 2px 4px;
     opacity: 0.75;
@@ -177,9 +178,20 @@
   gap: 4px;
   align-items: center;
 
+  /* First, and so above the rest, which is also the order they are tabbed
+     through in. */
+  @media (max-width: 600px) {
+    order: -1;
+    flex: 0 0 100%;
+  }
+}
+
+/* As wide as the row allows, to be hit with a thumb. */
+.player-card__action-group .player-card__action-btn {
   @media (max-width: 600px) {
     flex: 1;
-    justify-content: center;
+    min-width: 0;
+    padding: 9px 0;
   }
 }
 
